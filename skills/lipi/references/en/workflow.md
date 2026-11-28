@@ -78,9 +78,9 @@ other files in `index/` remain project files. A project file already at
 a new output path stops regeneration before any writes. Symbolic links at
 participating index paths also stop regeneration.
 
-Regeneration replaces manual edits to generated indexes. It writes a file
-only when the bytes change. Commit the index with the workflow documents.
-The generator leaves the Git index alone.
+Regeneration replaces manual edits to generated indexes. It preserves a file
+when only its line endings differ. LF and CRLF are valid on the marker line.
+Commit the index with the workflow documents. The generator leaves the Git index alone.
 
 ## 4. Regenerate and check <a id="refresh"></a>
 
@@ -91,8 +91,8 @@ lipi index
 ```
 
 The command builds the full set, verifies the paths and file ownership,
-then writes changes. A write failure or interruption rolls back file
-writes and newly created directories.
+then writes changes. A write failure or interruption restores the original
+file bytes, including line endings, and removes newly created directories.
 
 A local `lipi check` regenerates outdated files automatically. In CI or
 with `--staged`, `--diff`, or `--format github`, it reports each outdated
@@ -119,7 +119,7 @@ lipi check
 The plan shows the old and new paths and changes to rules, state, and
 indexes. PLN, ISS, DSC, and AUD move into the year from `Created`. A
 document directory moves with all its attachments. Document IDs stay the
-same. ADR, `.agents/lipi-feedback/`, and archives stay in place. Both an
+same. ADR, `.agents/lipi-feedback/`, and archives stay in place. The plan mentions an archive only when one exists. Both an
 initial setup and a subsequent update can move documents that already
 follow the format. Use [`lipi migrate`](commands.md#migrate) to import
 documents in another format.
@@ -166,6 +166,6 @@ The project scaffold can use year directories without Git. Documents
 already organized by year stay in place. Check the `lipi check` findings
 for any header corrections.
 
-When a baseline is being created for the first time, the dry run shows
-its file. Project commands that measure debt run only when the plan is
-applied.
+A first setup that moves documents calculates the baseline at their new paths,
+after the files and Git index have been updated. If this last step fails, the
+moves roll back too. The dry run lists the baseline without running checks.

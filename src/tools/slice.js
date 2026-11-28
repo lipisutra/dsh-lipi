@@ -1,6 +1,6 @@
 /**
  * `lipi_slice`: return the knowledge-map slice computed by the installed
- * `lipi slice` command for one target, as human-readable text.
+ * `lipi slice` command for a target, changes, or text search, as human-readable text.
  * @module @lipisutra/dsh-lipi/tools/slice
  */
 import { resolveProject } from '../project.js'
@@ -14,6 +14,9 @@ export const SLICE_BLOCKS = ['signals', 'obey', 'excerpt', 'concepts', 'entry', 
 
 /** Depths the `--depth` flag accepts. */
 export const SLICE_DEPTHS = [2, 3]
+
+/** Roles accepted by lipi for linked code locations. */
+export const SLICE_ROLES = ['consumes', 'produces']
 
 /** Human-readable block headings, as the command itself prints them. */
 const BLOCK_TITLES = {
@@ -55,8 +58,9 @@ const SLICE_DESCRIPTION = [
   'выдаются связанные понятия, принятые решения и правила, другие места и тесты изменённого',
   'кода, а в сводке — сколько изменённых мест осталось без меток. Флаги: full — выдержка целиком;',
   'depth 2|3 — связи на два-три шага; layer — слои для мест в коде (можно повторять);',
+  'search — поиск по тексту документов без цели и других флагов; role — consumes или produces для среза.',
   'only — только названные блоки (сигналы остаются всегда). Код 0 — срез получен, в том числе',
-  'пустой; 1 — цель не найдена или неоднозначна, в ответе error и кандидаты; 2 — неверные',
+  'пустой; 1 — цель не найдена или неоднозначна, либо поиск не нашёл совпадений; 2 — неверные',
   'аргументы или настройки. Нужны установленный lipi (`pipx install git+https://github.com/lipisutra/lipi`)',
   'и проект с lipi.json.',
 ].join(' ')
@@ -66,7 +70,16 @@ const SLICE_PARAMETERS = {
   properties: {
     target: {
       type: 'string',
-      description: 'Цель среза: раздел (`docs/pricing.md#threshold`), страница (`docs/pricing.md`), файл кода (`src/domain/discount.py`) или номер работы (`ISS-007`, `PLN-005`). Другое значение — поиск по якорям, номерам и заголовкам; найдено одно — срез по нему, иначе кандидаты. Не нужна, если задан diff или staged.',
+      description: 'Цель среза: раздел (`docs/pricing.md#threshold`), страница (`docs/pricing.md`), файл кода (`src/domain/discount.py`) или номер работы (`ISS-007`, `PLN-005`). Другое значение — поиск по якорям, номерам и заголовкам; найдено одно — срез по нему, иначе кандидаты. Не нужна, если задан search, diff или staged.',
+    },
+    search: {
+      type: 'string',
+      description: 'Поиск по тексту документов: вопрос или repo::вопрос. Возвращает кандидатов с выдержками и file:line. Не сочетается с target и другими флагами.',
+    },
+    role: {
+      type: 'string',
+      enum: SLICE_ROLES,
+      description: 'Оставить читателей (consumes) или писателей (produces), включая места без роли или с ошибкой роли.',
     },
     diff: {
       type: 'string',
@@ -123,7 +136,7 @@ export function createSliceTool(ctx, cfg) {
       }],
     },
     /**
-     * @param {{target?: string, diff?: string, staged?: boolean, full?: boolean, depth?: number, layer?: string[], only?: string[], path?: string}} args Validated arguments.
+     * @param {{target?: string, search?: string, role?: string, diff?: string, staged?: boolean, full?: boolean, depth?: number, layer?: string[], only?: string[], path?: string}} args Validated arguments.
      * @param {{agent?: {session: object}}} exec Execution context.
      * @returns {Promise<object>} Slice result with `text`, or a tool-level error.
      */
@@ -149,11 +162,11 @@ export function createSliceTool(ctx, cfg) {
 /**
  * Turn tool arguments into installed lipi command arguments.
  *
- * A slice is built either for one target or for changed code: `diff` passes
+ * Text search accepts only `search`. A slice is built for a target or changed code: `diff` passes
  * `--diff <base>`, `staged` passes `--staged`. With a change source the
  * target may be empty; `diff` and `staged` are mutually exclusive.
  * @param {string | undefined} target Slice target: section, page, code file, work number, or search query.
- * @param {{diff?: string, staged?: boolean, full?: boolean, depth?: number, layer?: string | string[], only?: string | string[]}} [flags] Optional slice flags.
+ * @param {{search?: string, role?: string, diff?: string, staged?: boolean, full?: boolean, depth?: number, layer?: string | string[], only?: string | string[]}} [flags] Optional slice flags.
  * @returns {string[]} `lipi` command arguments.
  * @throws {Error} When neither a target nor a change source is given, when `diff` and `staged` are combined, or when `depth` is neither 2 nor 3.
  */
@@ -162,6 +175,19 @@ export function sliceArguments(target, flags = {}) {
   const goal = typeof target === 'string' ? target.trim() : ''
   const diff = typeof options.diff === 'string' ? options.diff.trim() : ''
   const staged = options.staged === true
+  const search = typeof options.search === 'string' ? options.search.trim() : ''
+  if (options.search !== undefined) {
+    if (search === '') throw new Error('поисковая фраза не указана')
+    if (goal !== '' || diff !== '' || staged || options.full === true
+      || options.depth != null || options.role != null
+      || nonEmptyStrings(options.layer).length > 0 || nonEmptyStrings(options.only).length > 0) {
+      throw new Error('--search не сочетается с целью и другими флагами среза')
+    }
+    return ['slice', '--search', search, '--format', 'json']
+  }
+  if (options.role !== undefined && !SLICE_ROLES.includes(options.role)) {
+    throw new Error('роль среза — consumes или produces')
+  }
   if (diff !== '' && staged) {
     throw new Error('срез по изменениям: --diff и --staged вместе не задаются')
   }
@@ -173,6 +199,7 @@ export function sliceArguments(target, flags = {}) {
   if (diff !== '') args.push('--diff', diff)
   if (staged) args.push('--staged')
   args.push('--format', 'json')
+  if (options.role !== undefined) args.push('--role', options.role)
   if (options.full === true) args.push('--full')
   if (options.depth !== undefined && options.depth !== null) {
     const depth = Number(options.depth)
@@ -208,6 +235,11 @@ export function parseSliceResult(stdout, exitCode, options = {}) {
   const stderr = typeof options?.stderr === 'string' ? options.stderr : ''
   const parsed = parseJsonObject(out)
   if (exitCode === 2) return commandError(parsed, stderr, out)
+  if ((exitCode === 0 || exitCode === 1) && parsed?.schema === 1
+    && typeof parsed.query === 'string' && Number.isInteger(parsed.total)
+    && parsed.total >= 0 && Array.isArray(parsed.candidates)) {
+    return searchSuccess(parsed, exitCode)
+  }
   if (exitCode === 1) return targetError(parsed, out)
   if (exitCode !== 0) {
     return {
@@ -219,7 +251,7 @@ export function parseSliceResult(stdout, exitCode, options = {}) {
   }
   if (parsed === null) {
     return {
-      error: 'lipi slice вернул не JSON — проверьте установленную версию lipi (нужна 1.0.0 или новее)',
+      error: 'lipi slice вернул не JSON — проверьте установленную версию lipi (нужна 1.4.3 или новее)',
       exitCode,
       ...(out.trim() === '' ? {} : { stdout: truncateText(out.trim(), MAX_PARSE_STDOUT_BYTES) }),
       ...(stderr.trim() === '' ? {} : { stderr: truncateText(stderr.trim(), MAX_PARSE_STDOUT_BYTES) }),
@@ -240,6 +272,39 @@ export function parseSliceResult(stdout, exitCode, options = {}) {
   return sliceSuccess(parsed, exitCode)
 }
 
+/** Render text-search results while retaining source metadata and candidates. */
+function searchSuccess(parsed, exitCode) {
+  const lines = [`Поиск: ${parsed.query} [search]`, `Найдено: ${parsed.total}`]
+  if (parsed.candidates.length > 0) {
+    lines.push('', 'Контекст')
+    for (const candidate of parsed.candidates.filter(isPlainObject)) {
+      const target = candidate.repo && !candidate.target?.startsWith(`${candidate.repo}::`)
+        ? `${candidate.repo}::${candidate.target}` : candidate.target
+      lines.push(`  ${target ?? ''} — ${candidate.title ?? ''}`)
+      if (typeof candidate.file === 'string') lines.push(`  ${candidate.file}:${candidate.line ?? 1}`)
+      if (typeof candidate.excerpt === 'string') lines.push(`  ${candidate.excerpt}`)
+    }
+  }
+  for (const note of Array.isArray(parsed.notes) ? parsed.notes : []) {
+    if (typeof note?.text === 'string') lines.push(note.text)
+  }
+  lines.push(...searchHints(parsed))
+  if (parsed.incomplete === true) lines.push('неполно: источник поиска недоступен')
+  // No matches is a normal search outcome; exitCode still preserves the CLI status.
+  const { error, ...fields } = parsed
+  return { ...fields, ...(error === undefined ? {} : { searchError: error }), exitCode, text: lines.join('\n') }
+}
+
+/** Suggested next commands are part of the answer, including target misses. */
+function searchHints(parsed) {
+  const hints = typeof parsed.search_command === 'string' ? [parsed.search_command] : []
+  for (const suggestion of Array.isArray(parsed.suggestions) ? parsed.suggestions : []) {
+    if (typeof suggestion === 'string') hints.push(suggestion)
+    else if (typeof suggestion?.command === 'string') hints.push(suggestion.command)
+  }
+  return hints
+}
+
 /**
  * Build the success result: structured fields plus rendered text.
  * @param {object} parsed Parsed slice JSON with the required fields.
@@ -252,6 +317,7 @@ function sliceSuccess(parsed, exitCode) {
   const blocks = (Array.isArray(parsed.blocks) ? parsed.blocks : []).filter(isPlainObject).map(normalizeBlock)
   const notes = Array.isArray(parsed.notes) ? parsed.notes.filter(isPlainObject) : []
   const result = {
+    ...parsed,
     schema: parsed.schema,
     exitCode,
     target,
@@ -310,6 +376,15 @@ function renderText(result) {
     }
     if (block.omitted > 0) lines.push('  ' + omittedLine(block, result.target))
   }
+  for (const section of result.checks?.diff?.sections ?? []) {
+    lines.push('', `Изменённый раздел: ${section.target}`)
+    for (const side of ['before', 'after']) {
+      lines.push(`  ${side}:`, ...String(section[side] ?? '(отсутствует)').split('\n').map((line) => '  ' + line))
+    }
+    if (section.omitted) lines.push('  omitted: ' + JSON.stringify(section.omitted))
+  }
+  if (result.checks?.diff?.sections_omitted) lines.push(`Скрыто разделов: ${result.checks.diff.sections_omitted}`)
+  lines.push(...searchHints(result))
   if (result.incomplete === true) lines.push('неполно: часть сведений скрыта или проверена не полностью')
   return lines.join('\n')
 }
@@ -421,6 +496,10 @@ function placeLine(kind, item) {
     const layer = typeof item.layer === 'string' ? item.layer : ''
     if (layer !== '') text += `  [${layer}]`
   }
+  if (Array.isArray(item.target_roles)) text += '  roles: ' + JSON.stringify(item.target_roles)
+  if (Array.isArray(item.matched_targets)) text += '  targets: ' + item.matched_targets.join(', ')
+  if (Array.isArray(item.reasons)) text += '  reasons: ' + JSON.stringify(item.reasons)
+  if (item.side === 'before') text += '  [before]'
   return text
 }
 
@@ -563,6 +642,7 @@ function errorPayload(parsed, exitCode) {
   const reason = parsed.error === 'ambiguous' ? 'неоднозначна' : 'не найдена'
   const unknown = parsed.error !== 'ambiguous' && parsed.error !== 'not-found' ? ` (${parsed.error})` : ''
   return {
+    ...parsed,
     error: `цель${query === '' ? '' : ` «${query}»`} ${reason}${unknown}`,
     exitCode,
     query,
@@ -593,7 +673,7 @@ function parseTextError(stdout) {
 }
 
 /**
- * Keep only the target/title of each candidate, tolerating new keys there.
+ * Normalize candidate target/title fields and preserve additional metadata.
  * @param {unknown} candidates Raw `candidates` value.
  * @returns {Array<{target: string, title: string}>} Normalized candidates.
  */
@@ -602,6 +682,7 @@ function normalizeCandidates(candidates) {
   return candidates
     .filter((candidate) => candidate !== null && typeof candidate === 'object')
     .map((candidate) => ({
+      ...candidate,
       target: typeof candidate.target === 'string' ? candidate.target : '',
       title: typeof candidate.title === 'string' ? candidate.title : '',
     }))

@@ -15,7 +15,7 @@ import { ProjectNotDeployedError, resolveProject } from './project.js'
 import { lipiCommand, runCheck, runInstalled } from './runner.js'
 import { parseCheckResult } from './tools/check.js'
 import { mapArguments, parseMapResult } from './tools/map.js'
-import { SLICE_DEPTHS, sliceArguments } from './tools/slice.js'
+import { SLICE_DEPTHS, sliceArguments, parseSliceResult } from './tools/slice.js'
 import { isOlder } from './semver.js'
 
 /** Maximum number of candidates named in a `lipi slice` error answer. */
@@ -25,7 +25,7 @@ const MAX_SLICE_CANDIDATES = 5
 const INIT_TAIL_LINES = 20
 
 /** Usage reminder for the slice command. */
-const SLICE_USAGE = '/lipi-slice <путь> <цель> [--full] [--depth 2|3] [--layer X] [--only Y]'
+const SLICE_USAGE = '/lipi-slice <путь> <цель> [--role consumes|produces] [--full] [--depth 2|3] [--layer X] [--only Y]; поиск: /lipi-slice <путь> --search "вопрос"'
 
 /** Probe script that prints the installed lipi language settings as JSON. */
 const LANGUAGE_PROBE = "import lipi.i18n as i; import json; print(json.dumps({'available': i.available_languages(), 'current': i.current_language()}))"
@@ -124,6 +124,13 @@ export function parseSliceLine(rawInput) {
       flags.staged = true
       continue
     }
+    if (token === '--search' || token === '--role') {
+      const value = tokens[index + 1]
+      if (value === undefined || value.trim() === '' || value.startsWith('--')) throw new Error(`флаг ${token} требует значение`)
+      flags[token.slice(2)] = value
+      index += 1
+      continue
+    }
     if (token === '--diff') {
       const value = tokens[index + 1]
       if (value === undefined || value.trim() === '') throw new Error('флаг --diff требует значение (диапазон git)')
@@ -168,7 +175,7 @@ export function runSliceCommand(rawInput, cfg) {
     return errorResult(messageOf(error))
   }
   if (line.path === '') return errorResult(`укажите папку проекта: ${SLICE_USAGE}`)
-  if (line.target === '' && line.flags.staged !== true && line.flags.diff === undefined) {
+  if (line.target === '' && line.flags.staged !== true && line.flags.diff === undefined && line.flags.search === undefined) {
     return errorResult(`укажите цель среза или --staged/--diff: ${SLICE_USAGE}`)
   }
   let args
@@ -595,6 +602,10 @@ function parseSliceOutput(stdout, exitCode, stderr) {
     const detail = sliceCommandDetail(parsed, err, out)
     return errorResult(`неверные аргументы или настройки${detail === '' ? '' : ': ' + detail}`)
   }
+  if ((exitCode === 0 || exitCode === 1) && parsed?.schema === 1
+    && typeof parsed.query === 'string' && Number.isInteger(parsed.total) && Array.isArray(parsed.candidates)) {
+    return successResult(JSON.stringify(parseSliceResult(out, exitCode)))
+  }
   if (exitCode === 1) {
     if (parsed !== null && typeof parsed.error === 'string') return errorResult(sliceTargetMessage(parsed))
     if (parsed === null) return errorResult(nonJsonMessage(err))
@@ -619,7 +630,9 @@ function sliceTargetMessage(parsed) {
   const shown = candidates
     .map((candidate) => candidate.title === '' ? candidate.target : `${candidate.target} — ${candidate.title}`)
     .join('; ')
-  return `цель «${query}» ${reason}${shown === '' ? '' : ': кандидаты: ' + shown}`
+  const hints = [parsed.search_command, ...(Array.isArray(parsed.suggestions) ? parsed.suggestions : []).map((item) => typeof item === 'string' ? item : item?.command)]
+    .filter((item) => typeof item === 'string' && item !== '')
+  return [`цель «${query}» ${reason}${shown === '' ? '' : ': кандидаты: ' + shown}`, ...hints].join('\n')
 }
 
 /**

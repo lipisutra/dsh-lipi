@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/lipisutra/dsh-lipi/actions/workflows/ci.yml"><img src="https://github.com/lipisutra/dsh-lipi/actions/workflows/ci.yml/badge.svg?branch=master" alt="test"></a>
   <img src="https://img.shields.io/github/v/release/lipisutra/dsh-lipi?color=e8731a" alt="release">
-  <img src="https://img.shields.io/badge/lipi-%E2%89%A5%201.0.0-e8731a" alt="lipi 1.0.0 or newer">
+  <img src="https://img.shields.io/badge/lipi-%E2%89%A5%201.4.3-e8731a" alt="lipi 1.4.3 or newer">
   <img src="https://img.shields.io/badge/license-MIT-4a7bb5" alt="MIT">
 </p>
 
@@ -27,7 +27,7 @@ Documentation: [English edition](docs/en/README.md) ·
 
 ## Requirements
 
-- lipi 1.0.0 or newer: `pipx install git+https://github.com/lipisutra/lipi`
+- lipi 1.4.3 or newer: `pipx install git+https://github.com/lipisutra/lipi`
   (Python 3.9+);
 - DeepSeek Harness 0.2.2-rc.3 or newer;
 - a project deployed with lipi: `lipi.json` in its root (`lipi init`).

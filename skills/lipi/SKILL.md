@@ -54,6 +54,12 @@ lipi init --dry-run              # только показать план, бе�
   (`docs/pricing.md#threshold`), страница, файл кода или номер работы
   (`ISS-007`); по изменениям — `lipi slice --diff <база>` или `--staged`.
   Срез только читает и собирает правила, сигналы, места в коде и тесты.
+- Если вопрос не нашёл цель, выполни предложенный `lipi slice --search "вопрос"`
+  (в DSH — `lipi_slice` с `search`). Прочитай выдержки, затем открой подходящую
+  цель обычным срезом. Для соседа используй `имя::вопрос`.
+- Для читателей договора используй `role: "consumes"`, для писателей —
+  `role: "produces"`. Срез также оставляет места без роли или с ошибкой роли.
+  Поиск `search` не сочетается с целью, фильтрами и источником изменений.
 - Карта покрытия — `lipi map`: где цели описания связаны с кодом и тестами;
   ноль означает «связей не найдено», а не «нет реализации». Граф связей и
   цепочки устаревания — `lipi check --structure` (в DSH — `lipi_graph`).
@@ -121,6 +127,9 @@ lipi new iss "Что мешает и в какой ситуации" friction li
 | Настройки `lipi.json` | `references/ru/settings.md` | `references/en/settings.md` |
 | Коды проверок | `references/ru/codes.md` | `references/en/codes.md` |
 | Рабочие материалы и указатели | `references/ru/workflow.md` | `references/en/workflow.md` |
+| Первая задача | `references/ru/first-task.md` | `references/en/first-task.md` |
+| Поиск по тексту | `references/ru/slice-search.md` | `references/en/slice-search.md` |
+| Файлы источников | `references/ru/source-files.md` | `references/en/source-files.md` |
 | Срез перед задачей | `references/ru/slice.md` | `references/en/slice.md` |
 | Срез по изменениям | `references/ru/slice-diff.md` | `references/en/slice-diff.md` |
 | Формат ответа среза | `references/ru/slice-output.md` | `references/en/slice-output.md` |

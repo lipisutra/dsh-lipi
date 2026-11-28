@@ -1,20 +1,21 @@
 # Slice with `lipi slice`
 
 A slice gathers what you need to know before working on a target or reviewing
-code changes. It orders the results, limits their size, and reports gaps in
-coverage. Text is for people and JSON is the contract for tools and agents.
+changes to code or documentation. It orders the results, limits their size,
+and reports gaps in coverage. Text is for people and JSON is the contract for
+tools and agents.
 
 ```bash
 lipi slice <target> [--format json] [--full] [--depth 2|3]
-                   [--layer <layer>]... [--only <block>[,<block>]]
-lipi slice --diff <base> | --staged
+                   [--layer <layer>]... [--role consumes|produces] [--only <block>[,<block>]]
+lipi slice (--diff <base> | --staged) [--role consumes|produces]
+lipi slice --search 'question' [--format json]
 ```
 
 A slice is read-only. It leaves files, including `INDEX.md` and the baseline,
 untouched and runs no project checks. The `codes` levels apply. Disabled codes
 are omitted from the signals and summary. See [diff slices](slice-diff.md) for
-modes that read changes and their JSON. The output flags apply to both kinds
-of slice.
+modes that read changes. The [role filter](slice-output.md#roles) finds producers and consumers.
 
 ## Target <a id="target"></a>
 
@@ -26,6 +27,7 @@ of slice.
 | `ISS-007`, `PLN-005`, `DSC-002`, `AUD-001` | Work item |
 | `src/domain/discount.py` | Existing file other than `.md`, subject to [exclusions](map.md#rows) and Git filtering |
 | Text, such as a word or quoted phrase, without a path, `.md`, anchor, or ID form | Search query |
+| `name::phrase` | Search one connected repository |
 
 Search tries an exact anchor or ID, then a substring of anchors and IDs, then
 a substring of titles. A single match produces a slice and the target line
@@ -33,7 +35,7 @@ shows how it was found. Zero or multiple matches exit with 1 and list up to
 five candidates in a fixed order. Anchor and ID matches come before title
 matches. Within each group, results sort by `target`, with alphabetical paths
 and IDs ordered by type and number. If nothing is similar, the candidate list
-is empty.
+is empty. A text query that misses suggests [searching document text](slice-search.md#command).
 
 A page target with no anchor in the query returns page signals and a
 `concepts` block with the page's anchors and the code location count for each.
@@ -48,9 +50,10 @@ limit is cut within the word and followed by `…`.
 ## Exit codes <a id="exit"></a>
 
 - **0** means the slice was returned, including an empty or incomplete
-  one. Signal levels do not affect the exit code.
+  one. A diff with a deleted anchor also returns 0. Signal levels do not
+  affect the exit code.
 - **1** means the target was missing or ambiguous. The response lists
-  candidates.
+  candidates. An explicit document search with zero matches also returns 1.
 - **2** means invalid arguments, C1 settings or state errors, or a
   Git diff error.
 
@@ -66,7 +69,7 @@ Text headings follow the interface language. In JSON, lipi writes its explanatio
 | `concepts` | Concepts | Sections implemented by a code file or anchors in a page |
 | `entry` | Entry points | Code locations that match `entry` |
 | `code` | Code locations | Other code locations by layer |
-| `tests` | Tests | Test locations |
+| `tests` | Test locations | Locations linked by trace markers |
 | `targets` | Work item targets | Targets linked from a work item |
 | `context` | Context | Titles of neighboring documents |
 
@@ -130,7 +133,8 @@ blocks depend on the target.
   limited to 80 characters. `layers` chooses the layer, with the
   top-level directory as the default.
 - **Tests.** A test location is in a file in the `tests` layer or
-  matched by the filename patterns in [settings](settings.md).
+  matched by the filename patterns in [settings](settings.md). Trace markers link these locations
+  to slice targets. Read the test assertions to see which behavior they check.
 - **Concepts.** For a code file, concepts are the sections its trace
   markers target. For a page, they are its anchors. Each has a
   project-wide count of code locations.
@@ -159,7 +163,7 @@ concepts, entry points, code locations and layers, tests, open work items, and
 work item targets.
 
 ```text
-1 warning · 1 decision · 1 rule · 2 entry points · 5 code locations (3 layers) · 2 tests · 1 open work item
+1 warning · 1 decision · 1 rule · 2 entry points · 5 code locations (3 layers) · 2 test locations · 1 open work item
 ```
 
 JSON retains zeros. Keys are `errors`, `warnings`, `decisions`, `rules`,
@@ -168,9 +172,11 @@ With connections, `repos` counts repositories with nontest locations and
 `layers` counts distinct repository and layer pairs.
 
 `decisions` and `rules` count each supporting document in `obey` once,
-including documents found through several work item targets. Code locations
-include entry points and exclude tests. The summary counts the full slice
-before truncation, and counts A4 only where confirmed by the check. Staleness
+including documents found through several work item targets. The code location
+total (`summary.code`) includes entry points. In the example above, two of the
+five locations appear in `entry` and three in `code`. Test locations have
+their own count. The summary counts the full slice before truncation,
+and counts A4 only where confirmed by the check. Staleness
 coverage is shown separately and is independent of truncation.
 
 ## Staleness checks <a id="staleness"></a>
@@ -185,10 +191,10 @@ order](slice-output.md#staleness) and [A4 reviews](review.md#summary).
 
 Text and JSON use the same line budget. Up to the first half goes to severe
 signals, then each block gets up to three lines. Remaining lines are assigned
-in output order. An excerpt uses up to one third of the budget. `--full`
-includes it outside the budget. The summary is computed before truncation, and
-`--only` preserves signals. See [content selection](slice-output.md#budget)
-for details.
+in output order. With `--full`, excerpts fall outside the budget. Location
+lists still share the budget, including addresses with no role. The summary
+keeps the full counts. `--only` preserves signals. See [content selection](slice-output.md#budget) and
+[section excerpts in a diff](slice-diff.md#excerpts).
 
 ## Empty slices <a id="empty"></a>
 
@@ -197,10 +203,12 @@ Missing trace markers, Git, or locations in some layers are reported in
 
 ## JSON <a id="json"></a>
 
-`schema: 1` uses the [response schema](slice-output.md#json). When
+`schema: 1` uses the [response schema](slice-output.md#json). A text miss can provide
+[`search_command`](slice-search.md#output) and local misses can include [`suggestions`](slice-output.md#repo-search). When
 `reviews.json` exists, the summary includes
 [`reviewed_pairs`](review.md#summary). New keys are compatible. Removing a key
 or changing its meaning requires a new schema and major version.
+See [diff fields](slice-diff.md#json) for `--diff` and `--staged`.
 
 ## Examples <a id="examples"></a>
 
@@ -214,14 +222,12 @@ Connection fields appear only with `repos`. They use the same metadata as the
 
 ### Targets and links
 
-- Queries and searches without a prefix are local. For external
-  targets, use `core::docs/api.md#request`, `core::docs/api.md`, or
-  `core::ADR-018`. `core::request` searches allowed targets. A neighbor
-  without `lipi.json` supports only an exact `path#anchor`, with no
-  search or backlinks. External code files, work items other than
-  decisions, and agent instructions are unsupported.
+- An unqualified query searches the local project. Use `name::` for
+  [title search](slice-output.md#repo-search) or [text search](slice-search.md#scope) in one connection.
+  External code files, work items other than decisions, and agent instructions
+  are unsupported.
 - An unknown connection or missing or disallowed target exits with
-  1 and returns `error: not-found` with the reason in `message`.
+  1 and returns `error: not-found` with a `message`. Explicit Markdown addresses can also return a [machine-readable reason](slice-output.md#repo-search).
   Ambiguity uses `ambiguous`. Refusals for a work item ID or search
   also give a reason. Candidates have `repo`. An invalid invocation
   or local C1 exits with 2.
@@ -242,9 +248,10 @@ Connection fields appear only with `repos`. They use the same metadata as the
   accepted refinements from that same source under the usual
   decision rule. Reading requires `decisions`. Third repositories
   are excluded. The direct-marker requirement applies to `obey`.
-- A local code file slice follows external trace markers.
-  `--diff` and `--staged` read changes only from the local tree, with
-  external targets and backlinks as described above.
+- A local code file slice follows external trace markers. With `--diff` or
+  `--staged`, both sides of the change come from the local repository. If a
+  local anchor was removed, the slice still shows markers for its old address
+  in the neighbor's current working tree, within the configured `read` scopes.
 
 ### Addresses, order, and counts
 
@@ -260,11 +267,12 @@ type and canonical markers, including prefixes as seen from the current
 project.
 
 Blocks retain their usual order. Within a block, local items come first, then
-connected repositories in `repos` order, followed by the usual layer, path,
-and ID order. Signals show target T3 first, then sort by severity, source,
+connected repositories in `repos` order. Locations within each source sort
+by layer, path, and line. Documents follow address order. Signals show target T3 first, then sort by severity, source,
 path, and line. An item's `layer` omits the prefix. `--layer` selects a local
 layer name or a qualified `<connection>::<layer>`. With connections enabled,
-`::` in a layer name raises C1. A single budget applies to all sources. The
+`::` inside a local layer name raises C1. A neighbor with such a layer
+is marked `unavailable`. A single budget applies to all sources. The
 summary and `code_count` count locations in available sources. `--only`
 preserves source information.
 
@@ -302,7 +310,9 @@ state. JSON has `notes` objects with `code` and `text`. `repos-scope`
 describes available sources in scope, `repos-incomplete` describes unread
 sources, and `repos-unreproducible` reports dirty trees or missing Git or
 HEAD. These notes and the `cross-repo-staleness` note are outside the output
-budget and appear with any `--only` selection. `checks.staleness` checks only
+budget and appear with any `--only` selection. The note counts locations with
+cross-repository links in available sources, before filters and truncation. A location with both local
+and cross-repository links can also count toward local coverage. `checks.staleness` checks only
 local links to local sections and has `scope: local`. Excluding
 cross-repository links alone does not cause `incomplete`. See [connected
 repository examples](slice-examples.md#repos) for an external target and dirty

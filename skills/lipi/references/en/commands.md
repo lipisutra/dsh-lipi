@@ -10,11 +10,11 @@ state (ADR-010). See [README](../../README.md) and [SETUP.md](../../SETUP.md).
 | --- | --- |
 | <a id="help"></a>`lipi help` | Show help. Equivalent to invoking `lipi` without arguments or with `-h`, `--help`, `?`, or `/?`. `lipi help slice`, `lipi help map`, `lipi help mv`, and `lipi help review` show help for that command. |
 | <a id="guide"></a>`lipi guide` | Print [SETUP](../../SETUP.md) from the repository or installed package. If the page is unavailable, print its address at the current version tag and exit with 1. |
-| <a id="check"></a>`lipi check` | Run [quick checks](checking.md). `--staged` adds staleness checks for the Git index, and `--diff A...B` compares a revision range. `--strict` treats warnings as errors. `--no-baseline` shows all errors. |
+| <a id="check"></a>`lipi check` | Run [quick checks](checking.md). Without a settings file, checks require `docs/` and skip workflow documents. `--staged` adds staleness checks for the Git index, and `--diff A...B` compares a revision range. `--strict` treats warnings as errors. `--no-baseline` shows all errors. |
 | <a id="audit"></a>`lipi audit` | Run check and a detailed [audit](checking.md). Also reports ignored trace marker lines and review authors. `--reviews-since <revision>` shows [new review marks](checking.md#review-authors). |
 | <a id="index"></a>`lipi index` | Regenerate the [workflow index files](workflow.md), including the overview, active lists, and closure log by `Closed` year. |
-| <a id="baseline"></a>`lipi baseline [--prune]` | Record errors in `.agents/lipi/baseline.json` so only new errors fail checks. Warnings are excluded. `--prune` removes fixed errors without adding new ones. Commit the baseline with the project. |
-| <a id="new"></a>`lipi new <type> "Title" [kind] [lipi]` | Create a document with the next ID in the creation year. ADR and feedback use flat directories. Types are `pln`, `iss`, `dsc`, `adr`, and `aud`. An issue's `Kind` is `bug`, `friction`, `request`, or `question`. Recipient `lipi` allows an issue in `.agents/lipi-feedback/` if workflow documents are disabled. |
+| <a id="baseline"></a>`lipi baseline [--prune]` | Requires a settings file. First setup and `baseline` record errors in `.agents/lipi/baseline.json` for comparison with later checks. Warnings, C1 and V2 are excluded. `--prune` removes fixed errors without adding new ones. Commit the baseline with the project. |
+| <a id="new"></a>`lipi new <type> "Title" [kind] [lipi]` | Create a document with the next ID in the creation year. ADR and feedback use flat directories. Plan filenames omit a leading `Plan:` or `План:`. Types are `pln`, `iss`, `dsc`, `adr`, and `aud`. An issue's `Kind` is `bug`, `friction`, `request`, or `question`. Recipient `lipi` allows an issue in `.agents/lipi-feedback/` if workflow documents are disabled. |
 | <a id="selftest"></a>`lipi selftest` | Run lipi's local unittest suite from its repository. A missing test directory produces a message and exit code 2. |
 | <a id="version"></a>`lipi version [--path]` | Show the package version. `--path` also shows the checker path. `lipi --version` invokes the same command. |
 | <a id="lang"></a>`lipi lang [language]` | Show or set the interface language for the current user. |
@@ -59,7 +59,7 @@ lipi slice ISS-007
 lipi slice --diff HEAD   # Or --staged to see related locations to review
 ```
 
-See the [slice reference](slice.md), [diff slice](slice-diff.md), and
+See [text search](slice-search.md), the [slice reference](slice.md), [diff slice](slice-diff.md), and
 [examples](slice-examples.md) for targets, blocks, limits, flags, and JSON. Exit
 code 0 means the command returned a result, including an empty slice. A missing or
 ambiguous target exits with 1. An invalid invocation or settings exits with 2.
@@ -151,8 +151,8 @@ The exit codes for `check` and `audit` apply to all formats.
 You can install it at setup with `lipi init --ci github`. On pushes and pull
 requests, the job installs lipi at the same major version (`pipx install
 git+https://github.com/lipisutra/lipi@v<major>`) and runs the installed command
-with GitHub Actions annotations. V3 checks the workflow against the lock.
-`lipi init` reapplies the managed workflow.
+with GitHub Actions annotations. V3 accepts LF and CRLF when comparing the
+workflow with the lock. `lipi init` reapplies the managed workflow.
 
 In another CI system, run one check with full Git history for pull requests.
 
@@ -181,9 +181,9 @@ only reads files. In a folder without setup, it suggests `lipi init`.
 
 ## Apply the installed rules <a id="update"></a>
 
-Update the program with `pipx upgrade lipi`, then check the upgrade instructions in
-[CHANGELOG](../../CHANGELOG.md) to see whether to run `lipi init`. Init applies
-files from the installed package locally.
+Update the program with `pipx upgrade lipi`. See [CHANGELOG](../../CHANGELOG.md) for upgrade steps.
+In a configured project, `lipi check` lists managed files due for an update under [V4](codes.md#v4).
+`lipi init` applies files from the installed package locally.
 
 ```bash
 lipi init [directory]      # Initialize or apply installed rules
@@ -200,9 +200,9 @@ An existing `.agents/lipi/lipi.lock` indicates a repeat application.
 | Lock and `lipi.json` present | Replace or restore managed lipi files. Preserve scaffolds and the baseline, with no creation of missing ones. |
 | Corrupt lock or settings, or lock without `lipi.json` | Exit with 2 before writing. |
 
-First-time setup creates a missing baseline and preserves an existing one. Add the
-link to `.agents/lipi/README.md` to an existing `AGENTS.md`. A new scaffold comes
-with the link.
+First setup calculates a missing baseline in the working tree. A dry run reports whether it will create or keep it.
+Add a link to `.agents/lipi/README.md` in an existing `AGENTS.md`. New scaffolds include it.
+By default, `lipi check` returns 1 until the link is present, even after a successful init.
 
 `--type`, `--docs`, `--workflow`, and `--enforce` set options for a new project. If
 `lipi.json` already exists, explicit arguments must match it. A mismatch exits with
@@ -216,8 +216,8 @@ identify local edits it will overwrite. A preview reports `Will replace
 your edits in .agents/lipi/README.md`. Applying reports `Replaced your
 edits in .agents/lipi/README.md`.
 It reconciles a hook carrying the lipi marker with `enforce` and preserves an
-unrelated hook. The lock records the version, template fingerprints, and `enforce`.
-Files with identical contents are left untouched. The output identifies the
+unrelated hook. The lock records the version, LF-based template fingerprints,
+and `enforce`. Init preserves files that differ only in their line endings. The output identifies the
 installed version. `--dry-run` previews the plan without writing.
 
 Upgrade lipi before updating a project on a newer major version. Init can

@@ -52,7 +52,7 @@ does not scan the destination as another source.
 Untracked files and files in excluded areas stay in place. The report
 lists them except for files ignored by Git. The exclusions include
 `skip_dirs`, internal directories, lipi-managed files, `history/`,
-and connected repositories. The report mentions the archive only when present.
+and connected repositories.
 The command neither moves symbolic links nor follows them outside the
 project. A `skip_dirs` entry without a slash excludes a directory name
 at any depth. An entry containing `/` is relative to the project root.
@@ -76,7 +76,8 @@ Ignored paths stay out of the plan even when referenced by a moving page.
   For instance, `../README.md` in `docs/page.md` becomes `../../README.md`
   after `docs → docs/ru`.
 - `@trace` and `covers` paths are root-relative and change even within a
-  moving directory. Lines with `lipi: ignore-trace` stay as examples and
+  moving directory. A trace marker keeps its `role=…` suffix exactly as
+  written, including any misspelling. Lines with `lipi: ignore-trace` stay as examples and
   are omitted from the connected repository trace marker report. Work
   item IDs and external targets of the form `name::target` stay as written.
 - Update Markdown code examples, string literals, and arbitrary paths
@@ -90,7 +91,8 @@ there. The command can detect only known external references.
 ## Validate the plan <a id="plan"></a>
 
 The plan lists all moves, exact replacements by file and line, and
-skipped items. Before any write, the command rejects:
+skipped items. If an archive exists, the plan mentions it once, even when
+the archive is empty at the project or workflow root. Before any write, the command rejects:
 
 - Missing, untracked, or ineligible sources.
 - Duplicate sources, overlapping source directories, or a file included

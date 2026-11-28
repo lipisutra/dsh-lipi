@@ -36,9 +36,10 @@ code `staleness-partial` and under `checks.staleness`.
 
 `total` counts unique locations, meaning trace marker groups, with trace
 markers targeting the slice's sections. It includes tests. A file slice
-also counts locations in the file itself. A diff slice counts only the
-other related locations. A location with several trace markers counts
-as checked after all its links to the slice's sections have been checked.
+also counts locations in the file itself. A diff slice counts
+[related locations](slice-diff.md#response) with current, resolved links.
+A location with several trace markers counts as checked after all its links
+to the slice's sections have been checked.
 Unavailable history leaves a location unchecked. With A4 disabled, both
 `total` and `checked` are 0.
 
@@ -48,8 +49,14 @@ some are unchecked, or `no-git` when Git is unavailable. For `no-git`,
 repository's history, so A4 and review marks work as at the root. A
 missing scan file list alone does not trigger `no-git`. A `full` state
 with a nonzero `total` also shows the checked and total counts
-(`notes[].code` is `staleness-full`). `--only`, `--layer`, `--full`, and
+(`notes[].code` is `staleness-full`). `--only`, `--layer`, `--role`, `--full`, and
 the output budget leave history coverage unchanged.
+
+With connections, the checked and total counts describe local A4 coverage.
+The `cross-repo-staleness` note counts each known location with a resolved
+cross-repository link once, including test locations. It includes only readable
+sources. When the count cannot be determined, the note reports the unchecked
+scope without a number. Local coverage and this count can overlap.
 
 ## Output budget <a id="budget"></a>
 
@@ -97,6 +104,9 @@ the output budget leave history coverage unchanged.
   be repeated.
 - JSON and text select exactly the same items and excerpt lines.
 
+See [section excerpts in diff slices](slice-diff.md#excerpts) for changes to
+anchored Markdown.
+
 ## Empty slices <a id="empty"></a>
 
 | Case | What the note conveys | `notes[].code` |
@@ -125,8 +135,92 @@ Each block contains `kind`, `items`, `omitted` (the omitted count), and
 | Concept | `target`, `title`, `code_count` (code locations across the project) |
 | Excerpt | `text`, `lines`, `cut` |
 
+In [diff slices](slice-diff.md#json), `matched_targets` lists every matching target for each code and test location, including entry points.
+
 For `Refines` links, `relation` is `link` and the target is the canonical
 decision ID, such as `ADR-001` for `0001-….md`.
 
 Adding a field is compatible. Removing a field or changing its meaning
 requires a new `schema` number and a major lipi release.
+
+## Code roles <a id="roles"></a>
+
+After changing a format, run `lipi slice docs/export.md#row --role consumes`
+to find readers. The filter also shows addresses worth checking where the
+role is missing or misspelled. Use `--role produces` to find writers. Roles
+belong to individual links. A function can read one format and write another.
+See [trace role syntax](rules.md#trace-roles).
+
+In `entry` and `code`, `target_roles` lists each matching anchor and its
+`roles` when any matching link has a role attribute or you use `--role`.
+An empty list means
+the marker supplied no recognized value. When a value was misspelled,
+`invalid_roles` preserves it. For example, `role=consumes,produce` identifies
+a reader and keeps the address visible under either filter. Test locations
+remain in their usual block.
+
+`summary.roles` counts code and entry points across the sources read after
+layer selection and before output limits. With a filter, `matched` counts
+locations with the requested role. `unassigned` counts additional locations
+with a missing role. `unrecognized` counts locations with a role error,
+including matches that also have an error. Each count uses distinct locations.
+For a connected target, `target_roles[].target` includes the repository name,
+for example `service::docs/export.md#row`.
+
+In a file slice, when the file uses roles or you pass `--role`, each linked
+concept lists the file's matching declarations under `locations`, including
+those with no role. All anchors on one declaration use the first marker's
+line number. If the budget cuts the list short, `locations_omitted` gives the
+remaining count.
+
+For example, suppose `rebuild` consumes `#row` and three other locations
+point to `#row` without a role. With `--role consumes` the summary reads
+“1 consumer · 3 more locations without a role”. All four addresses are worth
+checking. `--only code` hides any entry points from the list. A smaller
+budget can shorten the list further. Both counts stay the same.
+A concept's `code_count` counts linked code locations, including entry points, before
+the role filter. A location shared by two concepts counts once for each.
+
+## Search in a connected repository <a id="repo-search"></a>
+
+Use `core::docs/api.md#request`, `core::docs/api.md`, or `core::ADR-018` for a
+known address. To search only that connection, run
+`lipi slice 'core::export report'`. The [usual search rules](slice.md#target)
+apply within its [read scope](settings.md#repos), including pages in `page_dirs`.
+A neighbor without `lipi.json` supports only exact `path.md#anchor` targets
+and supplies no backlinks. A query without an anchor returns exit code 1
+with `error: not-found` and `reason: no-config`.
+
+For an explicit Markdown address in a configured connection, a miss has exit
+code 1 and JSON error `not-found`. The `reason` field identifies the next step:
+
+| `reason` | What to check |
+| --- | --- |
+| `scope-not-enabled` | Enable the required scope (`docs` or `decisions`) in the connection’s `read`. |
+| `outside-scope` | Add the directory to `page_dirs` if it belongs in the documentation scope. Its contents are not inspected. |
+| `page-not-found` | Check the file path within the configured scope. |
+| `anchor-not-found` | Open the page and check the anchor name. |
+
+An unavailable repository yields a partial slice with `incomplete: true` and exit code 0.
+
+When a local free-text query returns `not-found`, lipi suggests a command
+for each available direct connection with `docs` in `read` and its own
+`lipi.json`, in `repos` order. For `lipi slice 'export report'`, one suggestion
+could be `lipi slice 'core::export report'`. Suggestions use the original
+phrase and are generated without searching the neighbor. Following one may
+still return `not-found`. A text miss can also return `search_command` for
+[searching headings and paragraphs](slice-search.md#output) in the selected repository.
+
+The schema 1 error response includes a `suggestions` array of `{repo, command}`
+objects when there are suggestions. The field is absent for other outcomes,
+including local ambiguity, a query by address or with a repository prefix,
+and a miss with no eligible connections.
+
+A title match shows the repository, title, match method, and a file path
+relative to the working directory in text output. For a page at
+`notes/drafts/export.md` in `../core`, that path is
+`../core/notes/drafts/export.md` from the local root and
+`../../core/notes/drafts/export.md` from `src/`. In JSON, the target has
+`repo: "core"`, `target: "notes/drafts/export.md"`, `kind: "page"`, and
+`found: "title"` from either directory. Candidates for an ambiguous query
+also use `repo` and an owner-relative `target`.

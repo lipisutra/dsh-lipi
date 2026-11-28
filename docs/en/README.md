@@ -56,6 +56,26 @@ project: a project counts as deployed when its root holds `lipi.json`.
 If PATH does not see the `lipi` command, set its path in `lipiPath`. Node.js is
 needed only for `scripts/vendor.mjs`.
 
+## Search and code roles <a id="slice-search"></a>
+
+Use `lipi_slice` with `search: "How long do we keep a copy?"` to search document
+text. Results include candidate targets, excerpts, and file/line locations.
+Read the excerpt, then pass the chosen address as `target` to open its slice.
+Use `search: "library::question"` for a connected repository. No matches is a
+normal search result; an unavailable source is marked incomplete. Suggested
+search commands remain available after a target miss.
+
+For a target, diff, or staged slice, `role: "consumes"` selects readers and
+`role: "produces"` selects writers. Locations without a role or with an invalid
+role remain visible. Search cannot be combined with a target or other slice
+flags. The same options work in the host command:
+
+```text
+/lipi-slice /path/to/project --search "How long do we keep a copy?"
+/lipi-slice /path/to/project docs/export.md#row --role consumes
+/lipi-slice /path/to/project --diff HEAD --role produces
+```
+
 ## Configuration <a id="config"></a>
 
 Bundle configuration keys and their defaults:
@@ -74,7 +94,7 @@ the distribution; empty means the `lipi` command from that distribution's PATH.
 ## Versions and text sync <a id="versions"></a>
 
 The bundle version is independent of the lipi version. The package declares the
-minimum compatible version in `package.json` (`"lipi": {"min": "1.0.0"}`), and a
+minimum compatible version in `package.json` (`"lipi": {"min": "1.4.3"}`), and a
 project check compares it with the version of the installed lipi from the JSON
 output of `lipi check`: when it is older than the minimum, the result carries a
 hint to upgrade lipi. The skill references are copies of the installed lipi
@@ -93,7 +113,7 @@ The script finds the installed lipi command (`LIPI_BIN` or PATH), determines
 Python from its shebang, and takes the data directory through `sysconfig`; it
 reads the version from `lipi --version` and exits with code 1 without copying
 anything when `lipi < lipi.min`. On success it refreshes the copies and
-`skills/lipi/references/version.json` (`{"lipi": "<version>", "min": "1.0.0"}`)
+`skills/lipi/references/version.json` (`{"lipi": "<version>", "min": "1.4.3"}`)
 and removes stale files of the previous layout. A bundle test compares the
 copies with the files of the installed package and is skipped when `share/lipi`
 is unavailable.

@@ -1,9 +1,9 @@
 {
   "enforce": false,
   "files": {
-    ".agents/lipi/README.md": "cdf9d43ec9bd9cbbca1b917813785631823c835c1a963cf4eaf06e89c2b6e2bc",
-    ".agents/lipi/documentation.md": "b1e01e7f03109381b7b1be6efa87261b6c0136f8370db9709aeaf4697dbd87fc",
-    ".agents/lipi/workflow.md": "6b2267b8afe9dc7633bf33d19c827a3baed7d7d3c400ae13da9c007756a885ce"
+    ".agents/lipi/README.md": "b1a2d4103fc417995cabfb60f70d16bf235005c36082fd721e8b906c67407d15",
+    ".agents/lipi/documentation.md": "fd420a88b2cab74cf691585fea371747a70972264609320411f5bc09e5685616",
+    ".agents/lipi/workflow.md": "71da0ec909144348cd52aee50e36f7352372e66a95d0df64d310e4b5ad882f1a"
   },
-  "lipi": "1.0.0"
+  "lipi": "1.4.3"
 }

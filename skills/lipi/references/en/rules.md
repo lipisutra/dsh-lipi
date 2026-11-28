@@ -82,6 +82,31 @@ under `.agents/` are eligible. `skip_dirs`, `.agents/lipi/`, and
 directory are available. An invalid trace marker target raises T1.
 An invalid `covers` target raises D6.
 
+A code trace to an explicit Markdown anchor can end with `role=consumes` <a id="trace-roles"></a>
+if the code uses the documented contract, `role=produces` if it supplies
+what the contract describes, or `role=consumes,produces` if it does both.
+Separate the suffix from the targets with a space. It applies to every
+target on that marker. Use adjacent stand-alone markers when targets need
+different roles.
+
+```python
+# @trace docs/export.md#row role=consumes
+# @trace docs/report.md#summary role=produces
+def rebuild(row):
+    return make_summary(parse_row(row))
+```
+
+Within one group, repeated references to an anchor combine their roles
+without duplicates. A plain marker in the group leaves any roles on the
+same target intact.
+
+Roles apply to code outside tests and to explicit anchors, including
+anchors in decisions. [T5](codes.md#t5) reports empty or unknown role
+values (including `role=consumes,reads`) and roles on test markers or work
+item IDs such as `PLN-003` and `ADR-007`. `codes.T5` defaults to `error`
+and also accepts `warning` or `off`. A resolvable target remains linked
+in a slice at every T5 level.
+
 External trace markers and `covers` use a connection prefix, such as
 `core::docs/api.md#request` or `core::ADR-018`. The project declares
 connections in `repos`. Reads follow `read` scopes and stay within the
@@ -113,6 +138,7 @@ See the [agent documentation rules](https://github.com/lipisutra/lipi/blob/v1.0.
 
 - Use a name such as `pln-001-korotkoe-imya.md`. IDs are permanent and
   unique across years and archives.
+- `lipi new pln` omits a leading `Plan:` or `План:` from the filename. The document heading keeps the full title.
 - In the decision directory, `001-…`, `0001-…`, and `adr-001-…` all
   mean `ADR-001`. Multiple files with the same ID make it ambiguous.
   `lipi new adr` respects the existing number width and omitted prefix.
@@ -137,10 +163,18 @@ See the [agent documentation rules](https://github.com/lipisutra/lipi/blob/v1.0.
   date before `Created`, or one more than a day after the UTC date
   raises W3. Record it at closure, preserve it through later edits,
   and set a new date when closing again. Audits have no closure date.
-- A refining decision uses `- Refines: [ADR-NNN](path.md)`. The line
-  can repeat. Refinement leaves the original decision's status intact.
+- Follow the project's acceptance process when changing a status. If no
+  process is documented, ask the user before marking a decision `accepted`
+  or a plan `completed`.
+- Preserve the meaning of an accepted decision. Fix typos and links in
+  place and update `Updated`. To clarify or extend the decision, write a
+  new one with `- Refines: [ADR-NNN](path.md)`. The field can repeat.
+  The original decision remains `accepted`.
   Only this relation adds related accepted decisions to the slice's
   `obey` block. An ordinary link between decisions remains context.
+- When a new decision replaces an old one, mark the old decision
+  `superseded`, set `Closed` to the replacement date, and link to the
+  new decision in `Result`.
 - **Required sections.** An issue marked `open` or `in progress` needs
   a nonempty `Observation`. A plan marked `in progress` or
   `pending acceptance` needs nonempty `Purpose` and
@@ -166,7 +200,7 @@ See the [agent documentation rules](https://github.com/lipisutra/lipi/blob/v1.0.
   Completed work raises an error there. The file has a size limit.
 - `history/` is the archive. Regular reads and checks skip it.
 
-See the [agent workflow rules](https://github.com/lipisutra/lipi/blob/v1.0.0/src/lipi/locale/en/templates/lipi/common/workflow.md).
+See `.agents/lipi/workflow.md` in your project for the rules applied by `lipi init`.
 
 ## 5. Agent instructions <a id="executor"></a>
 
@@ -182,6 +216,15 @@ excluded. An unavailable source contributes no results. T4 leaves
 reference command exit codes unchanged, while `check` exits with 1 for
 T4 at `error` level. See [map](map.md) and [slice](slice.md).
 
+If a question finds no target, try the suggested [document search](slice-search.md#command).
+If local excerpts leave the question open and a connected repository is relevant,
+use its suggested search.
+
+When drawing a conclusion from a linked test, read its assertion, run the
+test, and identify a plausible wrong result it would catch. If it covers only
+part of the behavior, report what it checks and what remains unverified.
+See the [first-task guide](first-task.md#review).
+
 `AGENTS.md` is a short entry point for people using or changing the
 project. It links to `.agents/lipi/README.md`, as checked by V2. Keep
 project rules in project-owned files such as `.agents/README.md`. lipi
@@ -193,7 +236,8 @@ to add the rules link. A new scaffold includes the link.
 `.agents/lipi/` contains lipi's English task, documentation, and workflow
 rules and the lock file with their fingerprints. Report friction with these
 rules as an issue to lipi. V3 detects rule and CI template fingerprint
-mismatches. V2 and V3 require a lock file. An empty fingerprint list
+mismatches. [V4](codes.md#v4) flags updates from the installed templates.
+V2 and V3 require a lock file. An empty fingerprint list
 raises V3 and requires `lipi init`. The installed command contains and
 runs the checker (ADR-010).
 

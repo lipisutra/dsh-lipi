@@ -27,12 +27,22 @@ rules in [Workflow documents](workflow.md).
 
 ## Working on a task <a id="task"></a>
 
-- Start with `lipi slice` for a concept, source file, or work item ID. Read
-  the relevant files, make the change, verify it, and report the result.
-  Try `lipi slice docs/en/api.md#requests`, `lipi slice src/api.py`, or
-  `lipi slice ISS-001`. If the slice is empty, look for related files yourself.
+- If you know the section that describes the behavior, open its slice to
+  find linked code and tests (for example, `lipi slice docs/en/api.md#requests`).
+  If you have an exact error message, a function name, or a failing test,
+  start there. Once you find the code, slice the section named in its trace
+  marker if you need to see what else the change may affect.
+  If a question finds no target, try the suggested `--search` command.
+  If the local excerpts leave the question open and a connected repository
+  is relevant, try the suggested search there. If you still need code, search it
+  directly. Read the relevant files, make the change, verify it, and report
+  the result.
 - After editing code, review its links with `lipi slice --diff HEAD` or
   `lipi slice --staged`. The slice lists things to check.
+  When you rely on a linked test to confirm a behavior, read its assertion
+  and run the test. Identify a plausible wrong result the assertion would
+  catch. If the assertion covers only part of the behavior, report what
+  it checks and what remains unverified.
 - Create a plan, audit, or discussion when the user asks for one. You can
   complete a task without creating a workflow document.
 - Update documentation about changed behavior in the same commit.
