@@ -615,5 +615,17 @@ test('SLICE_PARAMETERS не требует цель и принимает diff/s
 })
 
 test('SLICE_BLOCKS перечисляет блоки контракта среза', () => {
-  assert.deepEqual(SLICE_BLOCKS, ['signals', 'obey', 'excerpt', 'concepts', 'entry', 'code', 'tests', 'targets', 'context'])
+  assert.deepEqual(SLICE_BLOCKS, ['signals', 'obey', 'excerpt', 'evidence', 'concepts', 'entry', 'code', 'tests', 'targets', 'context'])
+})
+
+test('discussion results and evidence keep source lines and multiline quotes', () => {
+  const target = { kind: 'work', target: 'DSC-004', result: 'Keep the existing\nexport format.' }
+  const source = { kind: 'task-result', target: 'ISS-008', status: 'closed',
+    path: 'workflow/issues/iss-008.md', line: 16, quote: 'Reader now handles\nempty rows.' }
+  const result = parseSliceResult(json({ schema: 1, target, summary: {},
+    blocks: [{ kind: 'evidence', items: [source] }] }), 0)
+  assert.match(result.text, /Keep the existing export format\./)
+  assert.match(result.text, /ISS-008 .*closed .*iss-008.md:16 .*Reader now handles empty rows\./)
+  assert.equal(result.blocks[0].items[0].quote, source.quote)
+  assert.equal(result.target.result, target.result)
 })

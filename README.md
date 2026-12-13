@@ -29,7 +29,7 @@ Documentation: [English edition](docs/en/README.md) ·
 
 - lipi 1.4.3 or newer: `pipx install git+https://github.com/lipisutra/lipi`
   (Python 3.9+);
-- DeepSeek Harness 0.2.2-rc.3 or newer;
+- DeepSeek Harness 0.2.2 from rc.3 or 0.3.0 from rc.1 (including the final releases).
 - a project deployed with lipi: `lipi.json` in its root (`lipi init`).
 
 ## Install

@@ -32,6 +32,8 @@ project: a project counts as deployed when its root holds `lipi.json`.
 
 ## Getting started <a id="start"></a>
 
+Use DSH 0.2.2 from rc.3 or 0.3.0 from rc.1. Both ranges include the final release.
+
 1. Install lipi on the machine (Python 3.9+):
 
    ```bash
@@ -75,6 +77,8 @@ flags. The same options work in the host command:
 /lipi-slice /path/to/project docs/export.md#row --role consumes
 /lipi-slice /path/to/project --diff HEAD --role produces
 ```
+
+With Lipi 1.5.1, slices show discussion outcomes and quotes from linked records with their file and line. Use `--only evidence` to focus on these quotes.
 
 ## Configuration <a id="config"></a>
 

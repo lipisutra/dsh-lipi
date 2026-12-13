@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-13
+
+- Allow DSH 0.3.0 from rc.1 and 0.2.2 from rc.3. The previous exact
+  engine requirement prevented newer DSH builds from loading the bundle.
+- Verify tool, command and skill registration in isolated DSH web profiles
+  on 0.3.0-rc.1 and 0.2.2-rc.5.
+- Refresh the skill references to Lipi 1.5.1. Show discussion outcomes
+  and evidence quotes with source locations in slices when available.
+
+Lipi 1.4.3 remains the minimum. Use Lipi 1.5.1 for all discussion features.
+
 ## 1.1.0 — 2026-11-28
 
 - Add document text search to `lipi_slice` and `/lipi-slice` with candidate

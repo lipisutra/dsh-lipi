@@ -10,7 +10,7 @@ import { runCheck } from '../runner.js'
 const MAX_PARSE_STDOUT_BYTES = 8 * 1024
 
 /** Block kinds `lipi slice` can emit; `signals` stays with every `--only`. */
-export const SLICE_BLOCKS = ['signals', 'obey', 'excerpt', 'concepts', 'entry', 'code', 'tests', 'targets', 'context']
+export const SLICE_BLOCKS = ['signals', 'obey', 'excerpt', 'evidence', 'concepts', 'entry', 'code', 'tests', 'targets', 'context']
 
 /** Depths the `--depth` flag accepts. */
 export const SLICE_DEPTHS = [2, 3]
@@ -23,6 +23,7 @@ const BLOCK_TITLES = {
   signals: 'Сигналы',
   obey: 'Соблюдать',
   excerpt: 'Понятие',
+  evidence: 'Основания',
   concepts: 'Понятия',
   entry: 'С чего начинать',
   code: 'Места в коде',
@@ -354,6 +355,9 @@ function normalizeBlock(block) {
  */
 function renderText(result) {
   const lines = [targetLine(result.target)]
+  if (typeof result.target.result === 'string' && result.target.result.trim()) {
+    lines.push('Результат — ' + result.target.result.replace(/\s+/g, ' ').trim())
+  }
   const summary = summaryLine(result.summary)
   if (summary !== '') lines.push(summary)
   for (const note of result.notes) {
@@ -457,6 +461,10 @@ function countText(number, one, few, many) {
  * @returns {string} One item line.
  */
 function itemLine(kind, item) {
+  if (kind === 'evidence' && typeof item.quote === 'string') {
+    const source = [item.target, item.status, item.path && (item.path + ':' + item.line)].filter(Boolean)
+    return source.join(' · ') + ' — ' + item.quote.replace(/\s+/g, ' ').trim()
+  }
   if (kind === 'signals') return signalLine(item)
   if (kind === 'entry' || kind === 'code' || kind === 'tests') return placeLine(kind, item)
   if (kind === 'obey' || kind === 'concepts' || kind === 'targets' || kind === 'context') return documentLine(kind, item)

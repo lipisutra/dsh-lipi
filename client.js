@@ -102,6 +102,7 @@ window.__ModuleLoader__.load({
           signals: 'Signals',
           obey: 'Obey',
           excerpt: 'Concept',
+          evidence: 'Evidence',
           concepts: 'Concepts',
           entry: 'Entry points',
           code: 'Code locations',
@@ -247,6 +248,7 @@ window.__ModuleLoader__.load({
           signals: 'Сигналы',
           obey: 'Соблюдать',
           excerpt: 'Понятие',
+          evidence: 'Основания',
           concepts: 'Понятия',
           entry: 'С чего начинать',
           code: 'Места в коде',
@@ -1028,6 +1030,10 @@ window.__ModuleLoader__.load({
     /** One line of a slice block item, tolerant to fields this version does not know. */
     function sliceItemText(kind, item, t) {
       const data = item !== null && typeof item === 'object' ? item : {}
+      if (kind === 'evidence' && typeof data.quote === 'string') {
+        const source = [data.target, data.status, data.path && (data.path + ':' + data.line)].filter(Boolean)
+        return source.join(' · ') + ' — ' + data.quote
+      }
       if (kind === 'signals') {
         const message = typeof data.message === 'string' ? data.message : ''
         if (typeof data.code !== 'string' || data.code === '') return message
@@ -1097,6 +1103,9 @@ window.__ModuleLoader__.load({
       const children = [
         h('div', { key: 'target', className: 'dsh-lipi-target' }, sliceTargetLine(state.target, t)),
       ]
+      if (typeof state.target?.result === 'string' && state.target.result.trim()) {
+        children.push(h('div', { key: 'result', className: 'dsh-lipi-slice-item' }, state.target.result))
+      }
       const summary = summaryLine(state.summary, t)
       if (summary !== '') children.push(h('div', { key: 'summary', className: 'dsh-lipi-summary' }, summary))
       blocks.forEach((block, index) => {

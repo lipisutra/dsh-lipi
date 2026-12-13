@@ -136,7 +136,7 @@ export function apply(ctx, config) {
   ctx.effect(() => ctx.commands.register({
     name: 'lipi-slice',
     description: 'Показать срез карты знаний lipi по цели в указанной папке проекта',
-    input: { hint: '<путь> <цель> [--full] [--depth 2|3] [--layer X] [--only Y]' },
+    input: { hint: '<путь> (<цель> | --diff BASE | --staged) [--role consumes|produces] [--full] [--depth 2|3] [--layer X] [--only Y] | <путь> --search "вопрос"' },
     handler: (invocation) => runSliceCommand(invocation.rawInput, settings),
   }), 'lipi: commands.register(lipi-slice)')
   ctx.effect(() => ctx.commands.register({
