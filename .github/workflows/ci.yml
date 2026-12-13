@@ -49,5 +49,5 @@ jobs:
               - id: lipi-smoke
                 name: file://$PWD/scripts/dsh-smoke.mjs
           PATCH
-          timeout 90 dsh web --no-open --host 127.0.0.1 --port 0 --patch "$RUNNER_TEMP/smoke.yml" > "$RUNNER_TEMP/smoke.log"
+          timeout 90 dsh web --patch "$RUNNER_TEMP/smoke.yml" --no-open --host 127.0.0.1 --port 0 > "$RUNNER_TEMP/smoke.log"
           grep -F 'DSH loaded dsh-lipi and ran both checks' "$RUNNER_TEMP/smoke.log"
