@@ -339,6 +339,35 @@ test('parseSliceResult печатает срез по staged с тем же ви
   assert.deepEqual(result.checks.diff, { mode: 'staged', base: null, files: 2, unmarked: 0 })
 })
 
+test('slice qualifies source and target owners independently without changing the JSON fields', () => {
+  const payload = {
+    ...PAGE_SLICE,
+    target: { ...PAGE_SLICE.target, repo: 'core' },
+    summary: { code: 1, layers: 1, repos: 1, tests: 1 },
+    blocks: [
+      { kind: 'signals', items: [
+        { code: 'T3', repo: 'client', path: 'src/a.py', line: 6, target_repo: 'core', target: 'ADR-003', message: 'superseded' },
+        { code: null, repo: 'core', target_repo: 'core', target: 'ADR-004', message: 'core::ADR-004 proposed',
+          covers: [{ path: 'docs/rules.md', line: 7, repo: 'core', target_repo: 'core', target: 'ADR-004' }] },
+      ] },
+      { kind: 'code', items: [{ repo: 'client', path: 'src/a.py', line: 6, symbol: 'load', layer: 'app' }] },
+      { kind: 'tests', items: [{ repo: 'client', path: 'tests/a.py', line: 3 }] },
+      { kind: 'context', items: [{ repo: 'core', target: 'core::docs/api.md#request' }] },
+    ],
+  }
+  const result = parseSliceResult(json(payload), 0)
+  assert.equal(result.target.target, 'docs/README.md')
+  assert.deepEqual(result.blocks[0].items, payload.blocks[0].items)
+  assert.match(result.text, /^core::docs\/README.md /)
+  assert.ok(result.text.includes('1 место в коде (1 слой, 1 репозиторий)'))
+  assert.ok(result.text.includes('! T3  client::src/a.py:6 — core::ADR-003 — superseded'))
+  assert.ok(result.text.includes('· core::ADR-004 proposed (covers core::docs/rules.md:7 → core::ADR-004)'))
+  assert.ok(result.text.includes('client::src/a.py:6  load  [client::app]'))
+  assert.ok(result.text.includes('client::tests/a.py:3'))
+  assert.ok(result.text.includes('  core::docs/api.md#request'))
+  assert.ok(!result.text.includes('core::core::'))
+})
+
 test('parseSliceResult берёт кандидатов из JSON при not-found', () => {
   const result = parseSliceResult(json({ schema: 1, error: 'not-found', query: 'работ', candidates: [] }), 1)
   assert.equal(result.exitCode, 1)

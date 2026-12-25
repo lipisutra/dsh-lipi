@@ -115,6 +115,9 @@ window.__ModuleLoader__.load({
           foundExact: 'exact',
           foundPrefix: 'found: ',
           layerPrefix: 'layer: ',
+          coversLine: (line) => `, line ${line}`,
+          refinements: (target) => `, via refinements of ${target}`,
+          via: 'via',
           omitted: (count) => `hidden ${count}`,
           omittedMore: (hints) => `; more — ${hints}`,
           incomplete: 'incomplete: part of the data is hidden or not fully checked',
@@ -129,6 +132,7 @@ window.__ModuleLoader__.load({
           entry: { one: 'entry point', few: 'entry points', many: 'entry points' },
           code: { one: 'code location', few: 'code locations', many: 'code locations' },
           layer: { one: 'layer', few: 'layers', many: 'layers' },
+          repo: { one: 'repository', few: 'repositories', many: 'repositories' },
           test: { one: 'test', few: 'tests', many: 'tests' },
           openWork: { one: 'open work item', few: 'open work items', many: 'open work items' },
           target: { one: 'target', few: 'targets', many: 'targets' },
@@ -261,6 +265,9 @@ window.__ModuleLoader__.load({
           foundExact: 'exact',
           foundPrefix: 'найдено: ',
           layerPrefix: 'слой: ',
+          coversLine: (line) => `, строка ${line}`,
+          refinements: (target) => `, через уточнения ${target}`,
+          via: 'через',
           omitted: (count) => `скрыто ${count}`,
           omittedMore: (hints) => `; ещё — ${hints}`,
           incomplete: 'неполно: часть сведений скрыта или проверена не полностью',
@@ -275,6 +282,7 @@ window.__ModuleLoader__.load({
           entry: { one: 'точка входа', few: 'точки входа', many: 'точек входа' },
           code: { one: 'место в коде', few: 'места в коде', many: 'мест в коде' },
           layer: { one: 'слой', few: 'слоя', many: 'слоёв' },
+          repo: { one: 'репозиторий', few: 'репозитория', many: 'репозиториев' },
           test: { one: 'тест', few: 'теста', many: 'тестов' },
           openWork: { one: 'открытая работа', few: 'открытые работы', many: 'открытых работ' },
           target: { one: 'цель', few: 'цели', many: 'целей' },
@@ -554,7 +562,7 @@ window.__ModuleLoader__.load({
   padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
 }
-.dsh-lipi-hint { margin-top: 8px; color: var(--dsw-alias-label-tertiary); }
+.dsh-lipi-hint { margin-top: 8px; color: var(--dsw-alias-label-tertiary); white-space: pre-line; }
 .dsh-lipi-card {
   display: flex;
   flex-direction: column;
@@ -646,7 +654,7 @@ window.__ModuleLoader__.load({
   line-height: 16px; white-space: pre-wrap; overflow-wrap: anywhere;
   color: var(--dsw-alias-label-secondary);
 }
-.dsh-lipi-card-hint { color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
+.dsh-lipi-card-hint { color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; white-space: pre-line; }
 .dsh-lipi-card-error { color: var(--dsw-alias-state-error, #ef4444); font-weight: 500; overflow-wrap: anywhere; }
 .dsh-lipi-card-empty { color: var(--dsw-alias-label-tertiary); }
 .dsh-lipi-lang { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -719,6 +727,12 @@ window.__ModuleLoader__.load({
       return `${number} ${plural3(number, forms.one, forms.few, forms.many)}`
     }
 
+    /** The standalone web client receives the original JSON, including repository names. */
+    function qualify(repo, address) {
+      const value = textField(address)
+      return value && textField(repo) && !value.startsWith(`${repo}::`) ? `${repo}::${value}` : value
+    }
+
     /** Слои карты: имена из массива (строки или объекты `{name}`). */
     function normalizeMapLayers(value) {
       if (!Array.isArray(value)) return []
@@ -741,7 +755,11 @@ window.__ModuleLoader__.load({
         if (number !== null) code[layer] = number
       }
       const total = Object.values(code).reduce((sum, number) => sum + number, 0)
-      const target = textField(data.target)
+      const target = qualify(data.repo, data.target)
+      const testSources = Array.isArray(data.test_counts)
+        ? data.test_counts.filter((entry) => entry?.count > 0)
+            .map(({ repo, count }) => `${repo ?? 'local'} ${count}`).join(', ')
+        : ''
       return {
         target,
         title: textField(data.title),
@@ -750,6 +768,7 @@ window.__ModuleLoader__.load({
         code,
         codeTotal: total,
         tests: countField(data.tests) ?? 0,
+        testSources,
         path: target !== '' && looksLikePath(target) ? cleanPath(target) : '',
       }
     }
@@ -768,13 +787,18 @@ window.__ModuleLoader__.load({
         for (const layer of allLayers) if (typeof row.code[layer] !== 'number') row.code[layer] = 0
         row.codeTotal = allLayers.reduce((sum, layer) => sum + row.code[layer], 0)
       }
-      return {
-        kind: 'map',
-        layers: allLayers,
-        rows,
-        note: textField(value.note),
-        incomplete: value.incomplete === true,
+      const notes = []
+      if (typeof value.reproducible === 'boolean') notes.push(`reproducible: ${value.reproducible}`)
+      if (Array.isArray(value.notes)) {
+        for (const item of value.notes) if (textField(item?.text)) notes.push(item.text)
       }
+      if (Array.isArray(value.signals)) {
+        for (const item of value.signals) {
+          if (textField(item?.message)) notes.push(`[${item.level} ${item.code}] ${item.message}`)
+        }
+      }
+      if (textField(value.note)) notes.push(value.note)
+      return { kind: 'map', layers: allLayers, rows, note: notes.join('\n'), incomplete: value.incomplete === true }
     }
 
     /** Сводка карты: сколько целей и слоёв. */
@@ -792,13 +816,18 @@ window.__ModuleLoader__.load({
       return map.layers.map((layer) => `${layer}: ${totals[layer] ?? 0}`).join(' · ')
     }
 
+    function mapCounts(row, t) {
+      const sources = row.testSources ? ` (${row.testSources})` : ''
+      return `${t.map.code} ${row.codeTotal}, ${t.map.tests} ${row.tests}${sources}`
+    }
+
     /** Строка карты: «цель — заголовок [kind, status]: код N, тесты M». */
     function mapRowLine(row, t) {
       const target = row.target !== '' ? row.target : t.map.targetFallback
       const title = row.title !== '' ? `${target} — ${row.title}` : target
       const attrs = [row.kind, row.status].filter((part) => typeof part === 'string' && part !== '')
       const head = attrs.length > 0 ? `${title} [${attrs.join(', ')}]` : title
-      return `${head}: ${t.map.code} ${row.codeTotal}, ${t.map.tests} ${row.tests}`
+      return `${head}: ${mapCounts(row, t)}`
     }
 
     /**
@@ -806,7 +835,7 @@ window.__ModuleLoader__.load({
      * «цель — заголовок [kind, status]: код N (api 1), тесты M».
      */
     function parseMapRowLine(line) {
-      const counts = /:\s*(?:код|code)\s+(\d+)(?:\s*\(([^)]*)\))?,\s*(?:тесты|tests)\s+(\d+)\s*$/i.exec(line)
+      const counts = /:\s*(?:код|code)\s+(\d+)(?:\s*\(([^)]*)\))?,\s*(?:тесты|tests)\s+(\d+)(?:\s*\(([^)]*)\))?\s*$/i.exec(line)
       if (counts === null) return null
       const head = line.slice(0, counts.index).trim()
       const bracket = /^(.*?)\s*\[([^\]]*)\]\s*$/.exec(head)
@@ -833,6 +862,7 @@ window.__ModuleLoader__.load({
         code,
         codeTotal: Number(counts[1]),
         tests: Number(counts[3]),
+        testSources: counts[4] ?? '',
         path: looksLikePath(target) ? cleanPath(target) : '',
       }
     }
@@ -909,6 +939,8 @@ window.__ModuleLoader__.load({
       const lines = body.split(/\r?\n/)
       const table = parseMapTable(lines)
       if (table !== null) return table
+      let hasHeader = false
+      let incomplete = false
       const layers = []
       const rows = []
       const notes = []
@@ -917,7 +949,12 @@ window.__ModuleLoader__.load({
         if (line === '') continue
         const header = parseMapHeaderLine(line)
         if (header !== null) {
+          hasHeader = true
           for (const layer of header.layers) if (!layers.includes(layer)) layers.push(layer)
+          continue
+        }
+        if (/^(неполно|incomplete):/i.test(line)) {
+          incomplete = true
           continue
         }
         const row = parseMapRowLine(line)
@@ -928,8 +965,8 @@ window.__ModuleLoader__.load({
           notes.push(line)
         }
       }
-      if (rows.length > 0 || layers.length > 0) {
-        return { kind: 'map', layers, rows, note: notes.join('\n'), incomplete: false }
+      if (hasHeader || rows.length > 0) {
+        return { kind: 'map', layers, rows, note: notes.join('\n'), incomplete }
       }
       return isError ? plainErrorModel(body, t) : null
     }
@@ -997,7 +1034,8 @@ window.__ModuleLoader__.load({
         if (typeof number !== 'number' || !Number.isFinite(number) || number <= 0) continue
         let part = countText(t, number, plural)
         if (key === 'code' && typeof summary.layers === 'number' && summary.layers > 0) {
-          part += ` (${countText(t, summary.layers, 'layer')})`
+          const repos = Number.isInteger(summary.repos) ? ', ' + countText(t, summary.repos, 'repo') : ''
+          part += ` (${countText(t, summary.layers, 'layer')}${repos})`
         }
         parts.push(part)
       }
@@ -1007,7 +1045,7 @@ window.__ModuleLoader__.load({
     /** The first line of a slice: target, title and the target's attributes. */
     function sliceTargetLine(target, t) {
       const data = target !== null && typeof target === 'object' ? target : {}
-      const name = typeof data.target === 'string' && data.target !== '' ? data.target : t.sliceResult.targetFallback
+      const name = qualify(data.repo, data.target) || t.sliceResult.targetFallback
       const title = typeof data.title === 'string' && data.title !== '' ? data.title : ''
       const attrs = []
       if (typeof data.kind === 'string' && data.kind !== '') attrs.push(data.kind)
@@ -1015,7 +1053,7 @@ window.__ModuleLoader__.load({
         attrs.push(data.found === 'exact' ? t.sliceResult.foundExact : `${t.sliceResult.foundPrefix}${data.found}`)
       }
       if (typeof data.status === 'string' && data.status !== '') attrs.push(data.status)
-      if (typeof data.layer === 'string' && data.layer !== '') attrs.push(`${t.sliceResult.layerPrefix}${data.layer}`)
+      if (textField(data.layer)) attrs.push(t.sliceResult.layerPrefix + qualify(data.repo, data.layer))
       const line = title === '' ? name : `${name} — ${title}`
       return attrs.length > 0 ? `${line} [${attrs.join(', ')}]` : line
     }
@@ -1027,34 +1065,57 @@ window.__ModuleLoader__.load({
       return String(value)
     }
 
+    function coversText(item, t) {
+      if (!Array.isArray(item.covers) || !item.covers.length) return ''
+      const [first, second] = item.covers
+      if (!first?.path || !first.target || !Number.isInteger(first.line)) return ''
+      const source = qualify(first.repo, first.path)
+      const target = qualify(first.target_repo, first.target)
+      let text = ` (covers ${source}:${first.line} → ${target}`
+      if (Number.isInteger(second?.line)) text += t.sliceResult.coversLine(second.line)
+      if (item.covers_decision) {
+        text += t.sliceResult.refinements(qualify((second ?? first).target_repo, item.covers_decision))
+      }
+      return text + ')'
+    }
+
     /** One line of a slice block item, tolerant to fields this version does not know. */
     function sliceItemText(kind, item, t) {
       const data = item !== null && typeof item === 'object' ? item : {}
       if (kind === 'evidence' && typeof data.quote === 'string') {
-        const source = [data.target, data.status, data.path && (data.path + ':' + data.line)].filter(Boolean)
+        const source = [qualify(data.repo, data.target), data.status,
+          data.path && (qualify(data.repo, data.path) + ':' + data.line)].filter(Boolean)
         return source.join(' · ') + ' — ' + data.quote
       }
       if (kind === 'signals') {
-        const message = typeof data.message === 'string' ? data.message : ''
-        if (typeof data.code !== 'string' || data.code === '') return message
+        let message = textField(data.message)
+        const target = qualify(data.target_repo, data.target)
+        if (data.target_repo && target && data.code !== 'T4' && !message.includes(target)) {
+          message = `${target} — ${message}`
+        }
+        const prefix = textField(data.code) ? `! ${data.code}  ` : '· '
         const place = typeof data.path === 'string' && data.path !== ''
-          ? data.path + (Number.isInteger(data.line) && data.line > 0 ? `:${data.line}` : '') + ' — '
+          ? qualify(data.repo, data.path) + (Number.isInteger(data.line) && data.line > 0 ? `:${data.line}` : '') + ' — '
           : ''
-        return `! ${data.code}  ${place}${message}`
+        return prefix + place + message + coversText(data, t)
       }
       if (kind === 'entry' || kind === 'code' || kind === 'tests') {
-        const path = typeof data.path === 'string' ? data.path : ''
+        const path = qualify(data.repo, data.path)
         const line = Number.isInteger(data.line) && data.line > 0 ? `:${data.line}` : ''
         const symbol = typeof data.symbol === 'string' ? data.symbol : ''
         let text = `${path}${line}${symbol === '' ? '' : '  ' + symbol}`
-        if (kind !== 'tests' && typeof data.layer === 'string' && data.layer !== '') text += `  [${data.layer}]`
+        if (kind !== 'tests' && textField(data.layer)) text += `  [${qualify(data.repo, data.layer)}]`
         return text.trim()
       }
       if (typeof data.target === 'string' && data.target !== '') {
-        let text = data.target
+        let text = qualify(data.repo, data.target)
         if (typeof data.status === 'string' && data.status !== '') text += ' ' + data.status
         if (typeof data.title === 'string' && data.title !== '') text += ` — ${data.title}`
         if (typeof data.relation === 'string' && data.relation !== '') text += ` (${data.relation})`
+        if (kind === 'obey') {
+          if (Array.isArray(data.via) && data.via.length) text += ` ${t.sliceResult.via} ${data.via.join(', ')}`
+          text += coversText(data, t)
+        }
         if (Number.isInteger(data.code_count) && data.code_count >= 0) {
           text += ` (${countText(t, data.code_count, 'code')})`
         }
@@ -1130,6 +1191,7 @@ window.__ModuleLoader__.load({
         h('div', { key: 'title', className: 'dsh-lipi-block-title' }, t.map.title),
         h('div', { key: 'summary', className: 'dsh-lipi-summary' }, mapSummaryLine(map, t)),
       ]
+      if (map.incomplete) children.push(h('div', { key: 'incomplete', className: 'dsh-lipi-hint' }, t.map.incomplete))
       if (map.layers.length > 0) {
         children.push(h('div', { key: 'layers', className: 'dsh-lipi-summary' },
           `${t.map.layers}: ${mapLayerLine(map)}`))
@@ -1141,7 +1203,6 @@ window.__ModuleLoader__.load({
         children.push(h('div', { key: `row-${index}`, className: 'dsh-lipi-slice-item' }, mapRowLine(row, t)))
       })
       if (map.note !== '') children.push(h('div', { key: 'note', className: 'dsh-lipi-hint' }, map.note))
-      if (map.incomplete) children.push(h('div', { key: 'incomplete', className: 'dsh-lipi-hint' }, t.map.incomplete))
       return h('section', { key: 'map', className: 'dsh-lipi-section' }, children)
     }
 
@@ -1885,7 +1946,7 @@ window.__ModuleLoader__.load({
           current = { title: line, kind: kind ?? '', items: [], omitted: [] }
           continue
         }
-        if (/^(неполно|incomplete)\b/i.test(line)) {
+        if (/^(неполно|incomplete)(?=[:\s]|$)/i.test(line)) {
           incomplete = true
           finish()
           continue
@@ -2054,7 +2115,8 @@ window.__ModuleLoader__.load({
 
     /** Кликабельный путь: openFile(path, {line}) для строки из текста. */
     function pathButton(label, path, line, openFile, key) {
-      const canOpen = typeof openFile === 'function' && typeof path === 'string' && path !== ''
+      // DSH resolves paths in the local workspace only.
+      const canOpen = typeof openFile === 'function' && typeof path === 'string' && path !== '' && !path.includes('::')
       if (!canOpen) return h('span', { key, className: 'dsh-lipi-card-code' }, label)
       const options = Number.isInteger(line) && line > 0 ? { line } : undefined
       return h('button', {
@@ -2327,13 +2389,14 @@ window.__ModuleLoader__.load({
       if (row.title !== '') nodes.push(` — ${row.title}`)
       const attrs = [row.kind, row.status].filter((part) => typeof part === 'string' && part !== '')
       if (attrs.length > 0) nodes.push(h('span', { key: 'attrs', className: 'dsh-lipi-card-code' }, ` [${attrs.join(', ')}]`))
-      nodes.push(h('span', { key: 'counts', className: 'dsh-lipi-card-code' }, `: ${t.map.code} ${row.codeTotal}, ${t.map.tests} ${row.tests}`))
+      nodes.push(h('span', { key: 'counts', className: 'dsh-lipi-card-code' }, `: ${mapCounts(row, t)}`))
       return nodes
     }
 
     /** Тело карточки карты: слои, строки, примечание и неполнота. */
     function renderMapCardBody(model, openFile, t) {
       const body = []
+      if (model.incomplete) body.push(h('div', { key: 'incomplete', className: 'dsh-lipi-card-hint' }, t.cards.mapIncomplete))
       if (model.layers.length > 0) {
         body.push(h('div', { key: 'layers', className: 'dsh-lipi-card-section' },
           h('div', { key: 'title', className: 'dsh-lipi-card-section-title' }, t.cards.layers),
@@ -2350,14 +2413,13 @@ window.__ModuleLoader__.load({
           }, mapRowNodes(row, openFile, t)))))
       }
       if (model.note !== '') body.push(h('div', { key: 'note', className: 'dsh-lipi-card-hint' }, model.note))
-      if (model.incomplete) body.push(h('div', { key: 'incomplete', className: 'dsh-lipi-card-hint' }, t.cards.mapIncomplete))
       return body
     }
 
-    /** Бейдж карты: число целей, жёлтый тон у пустой карты. */
+    /** Бейдж карты: число целей, жёлтый тон у пустой или неполной карты. */
     function mapBadge(model, t) {
       return {
-        tone: model.rows.length > 0 ? 'clean' : 'warnings',
+        tone: model.rows.length > 0 && !model.incomplete ? 'clean' : 'warnings',
         text: countText(t, model.rows.length, 'target'),
       }
     }

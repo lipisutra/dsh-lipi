@@ -2,10 +2,9 @@
 // Обновляет копии справочников скилла (skills/lipi/references/) из установленного
 // пакета lipi — той установки, которую бандл использует для проверок: команда из
 // LIPI_BIN или `lipi` из PATH, её Python из shebang, data-каталог из sysconfig.
-// Копируются все языковые редакции описания: каталоги docs/<код>/ установленного
-// пакета обходятся без зашитого списка языков. Если установка не поставляет
-// share/lipi (editable), редакции берутся с тега выпуска `v<первая цифра версии>`
-// (git-копия, запасной путь загрузки страницы — raw.githubusercontent.com).
+// Копируются справочники и все языковые редакции docs/<код>/ с сохранением путей.
+// Если установка не поставляет share/lipi (editable), источником служит точный
+// тег установленной версии.
 import { spawnSync } from 'node:child_process'
 import { accessSync, closeSync, constants, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
@@ -22,7 +21,6 @@ const referencesDir = join(packageRoot, 'skills', 'lipi', 'references')
 
 /** Репозиторий lipi: источник редакций и страниц установки. */
 const REPO_URL = 'https://github.com/lipisutra/lipi.git'
-const RAW_BASE = 'https://raw.githubusercontent.com/lipisutra/lipi'
 const INSTALL_HINT = 'pipx install git+https://github.com/lipisutra/lipi'
 
 /**
@@ -36,8 +34,15 @@ const LEGACY_BIN_ENV = `${LEGACY_PRODUCT.toUpperCase()}_BIN`
 /** Код языковой редакции: каталог docs/<код>/ с латинской буквы. */
 const LANGUAGE_CODE = /^[A-Za-z][A-Za-z0-9_-]*$/
 
-/** Копия страницы установки в справочниках скилла. */
-const SETUP_TARGET = 'setup.md'
+/** Файлы share/lipi вне языковых редакций. */
+const REFERENCE_FILES = [
+  'README.md',
+  'CHANGELOG.md',
+  'SETUP.md',
+  join('.agents', 'README.md'),
+  join('.agents', 'ru', 'README.md'),
+  join('docs', 'assets', 'logo.png'),
+]
 
 /**
  * Проверить, что путь — исполняемый файл.
@@ -198,21 +203,17 @@ export async function listEditions(docsDir) {
   let entries
   try {
     entries = await readdir(docsDir, { withFileTypes: true })
-  } catch {
-    return []
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return []
+    throw error
   }
   const editions = []
   for (const entry of entries) {
-    if (!entry.isDirectory() || !LANGUAGE_CODE.test(entry.name)) continue
-    let files
-    try {
-      files = (await readdir(join(docsDir, entry.name), { withFileTypes: true }))
-        .filter((file) => file.isFile() && file.name.endsWith('.md'))
-        .map((file) => file.name)
-        .sort()
-    } catch {
-      continue
-    }
+    if (!entry.isDirectory() || entry.name === 'assets' || !LANGUAGE_CODE.test(entry.name)) continue
+    const files = (await readdir(join(docsDir, entry.name), { withFileTypes: true }))
+      .filter((file) => file.isFile() && file.name.endsWith('.md'))
+      .map((file) => file.name)
+      .sort()
     if (files.length > 0) editions.push({ language: entry.name, files })
   }
   return editions.sort((a, b) => a.language.localeCompare(b.language))
@@ -226,120 +227,68 @@ export async function listEditions(docsDir) {
 async function isDirectory(path) {
   try {
     return (await stat(path)).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-/**
- * Проверить, что путь существует и является файлом.
- * @param {string} path Проверяемый путь.
- * @returns {Promise<boolean>} Файл существует.
- */
-async function isFile(path) {
-  try {
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
-}
-
-/**
- * Скачать страницу тега выпуска через curl.
- * @param {string} url Адрес страницы.
- * @returns {{text: string | null, detail: string}} Текст и пояснение.
- */
-function fetchViaCurl(url) {
-  const result = spawnSync('curl', ['-fsSL', '--connect-timeout', '10', '--max-time', '60', url], {
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  if (result.error !== undefined) {
-    return {
-      text: null,
-      detail: result.error.code === 'ENOENT' ? 'curl не найден' : result.error.message,
-    }
-  }
-  if (result.status !== 0) {
-    return {
-      text: null,
-      detail: (result.stderr || '').trim() || `curl завершился с кодом ${result.status}`,
-    }
-  }
-  return { text: result.stdout, detail: '' }
-}
-
-/** Ленивая копия тега выпуска, полученная через git; создаётся не больше одной. */
-let tagCheckout = null
-
-/**
- * Получить каталог с файлами тега выпуска, клонировав его через git.
- * @param {string} tag Тег выпуска, например `v1`.
- * @returns {Promise<string>} Каталог с файлами тега.
- */
-function ensureTagCheckout(tag) {
-  tagCheckout ??= (async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'lipi-tag-'))
-    const result = spawnSync(
-      'git',
-      ['clone', '--depth', '1', '--branch', tag, '--single-branch', '--quiet', REPO_URL, dir],
-      {
-        encoding: 'utf8',
-        timeout: 180_000,
-        windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      },
-    )
-    if (result.error !== undefined || result.status !== 0) {
-      const detail = result.error !== undefined
-        ? (result.error.code === 'ENOENT' ? 'git не найден' : result.error.message)
-        : ((result.stderr || '').trim() || `код возврата ${result.status}`)
-      await rm(dir, { recursive: true, force: true })
-      throw new Error(detail)
-    }
-    return dir
-  })()
-  return tagCheckout
-}
-
-/**
- * Удалить временную копию тега, если она создавалась.
- * @returns {Promise<void>} Завершение очистки.
- */
-async function cleanupTagCheckout() {
-  if (tagCheckout === null) return
-  try {
-    await rm(await tagCheckout, { recursive: true, force: true })
-  } catch {
-    // Временный каталог мог не создаться — убирать нечего.
-  }
-  tagCheckout = null
-}
-
-/**
- * Получить страницу с тега выпуска: сначала через curl, затем через git.
- * @param {string} tag Тег выпуска, например `v1`.
- * @param {string} page Путь страницы в репозитории lipi.
- * @returns {Promise<{text: string, source: string}>} Текст страницы и источник.
- */
-async function fetchTagPage(tag, page) {
-  const url = `${RAW_BASE}/${tag}/${page}`
-  const curl = fetchViaCurl(url)
-  if (curl.text !== null) return { text: curl.text, source: url }
-  console.warn(`curl не получил ${url}: ${curl.detail}; страницу беру из git-тега`)
-  let gitDetail
-  try {
-    const dir = await ensureTagCheckout(tag)
-    const text = await readFile(join(dir, page), 'utf8')
-    return { text, source: `git-тег ${tag} (${REPO_URL})` }
   } catch (error) {
-    gitDetail = error.message
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false
+    throw error
   }
-  throw new Error(
-    `не удалось получить «${page}» с тега ${tag}: ${curl.detail}. ` +
-    `Запасной путь через git тоже не удался: ${gitDetail}. ` +
-    `Проверьте сеть и доступ к ${REPO_URL}.`,
+}
+
+/**
+ * Прочитать все справочники, сохраняя относительные пути источника.
+ * @param {string} sourceDir Каталог share/lipi или временная копия тега.
+ * @returns {Promise<Array<{path: string, content: Buffer}>>} Файлы справочников.
+ */
+async function readReferences(sourceDir) {
+  const docsDir = join(sourceDir, 'docs')
+  const editions = await listEditions(docsDir)
+  if (editions.length === 0) {
+    throw new Error(`в «${docsDir}» нет языковых редакций (ожидаются каталоги docs/<код>/)`)
+  }
+  console.log(
+    `редакции: ${editions.map((edition) => `${edition.language} (${edition.files.length})`).join(', ')}`,
   )
+  const paths = [
+    ...REFERENCE_FILES,
+    ...editions.flatMap(({ language, files }) => files.map((file) => join('docs', language, file))),
+  ]
+  return Promise.all(paths.map(async (path) => ({ path, content: await readFile(join(sourceDir, path)) })))
+}
+
+/**
+ * Выполнить git в каталоге временной копии.
+ * @param {string} dir Рабочий каталог git.
+ * @param {string[]} args Аргументы git.
+ */
+function runGit(dir, args) {
+  const result = spawnSync('git', args, {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 180_000,
+    windowsHide: true,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  })
+  if (result.error !== undefined) throw result.error
+  if (result.status !== 0) {
+    throw new Error((result.stderr || '').trim() || `git завершился с кодом ${result.status}`)
+  }
+}
+
+/**
+ * Прочитать справочники точного тега выпуска во временном каталоге.
+ * @param {string} tag Тег выпуска, например `v1.6.3`.
+ * @returns {Promise<Array<{path: string, content: Buffer}>>} Файлы справочников.
+ */
+async function readTagReferences(tag) {
+  const dir = await mkdtemp(join(tmpdir(), 'lipi-tag-'))
+  try {
+    runGit(dir, ['clone', '--depth', '1', '--branch', tag, '--single-branch', '--quiet', REPO_URL, '.'])
+    runGit(dir, ['describe', '--tags', '--exact-match', '--match', tag, 'HEAD'])
+    return await readReferences(dir)
+  } catch (error) {
+    throw new Error(`не удалось прочитать справочники тега ${tag} (${REPO_URL}): ${error.message}`)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 /**
@@ -439,86 +388,34 @@ export async function main() {
   const dataDir = dataResult.path
   const shareDir = join(dataDir, 'share', 'lipi')
   const hasShare = await isDirectory(shareDir)
-  const tag = `v${lipiVersion.split('.')[0]}`
+  const tag = `v${lipiVersion}`
+  const source = hasShare ? shareDir : `git-тег ${tag} (${REPO_URL})`
 
   console.log(`lipi ${lipiVersion}: ${bin}`)
-  console.log(`python: ${python}; data: ${dataDir}; тег выпуска: ${tag}`)
-  if (hasShare) {
-    console.log(`share/lipi: ${shareDir}`)
-  } else {
-    console.log(
-      `share/lipi: не поставляется (${shareDir} отсутствует, похоже на editable-установку) — ` +
-      'редакции будут взяты с тега выпуска',
-    )
-  }
+  console.log(`python: ${python}; data: ${dataDir}`)
+  console.log(`источник справочников: ${source}`)
 
-  // Первичный источник — установленный пакет; без share/lipi — тег выпуска.
-  let sourceDir = shareDir
-  if (!(await isDirectory(join(sourceDir, 'docs')))) {
-    sourceDir = await ensureTagCheckout(tag)
-    console.log(`источник редакций: git-тег ${tag} (${REPO_URL})`)
-  }
-
-  const editions = await listEditions(join(sourceDir, 'docs'))
-  if (editions.length === 0) {
-    throw new Error(`в «${join(sourceDir, 'docs')}» нет языковых редакций (ожидаются каталоги docs/<код>/)`)
-  }
-  console.log(
-    `редакции: ${editions.map((edition) => `${edition.language} (${edition.files.length})`).join(', ')}`,
-  )
-
-  // Сначала собираем все тексты, затем пишем: при сетевой ошибке копии не меняются.
-  /** @type {Array<{target: string, content: Buffer, source: string}>} */
-  const updates = []
-  for (const edition of editions) {
-    for (const file of edition.files) {
-      const sourcePath = join(sourceDir, 'docs', edition.language, file)
-      updates.push({
-        target: join(edition.language, file),
-        content: await readFile(sourcePath),
-        source: sourcePath,
-      })
-    }
-  }
-
-  const setupSource = join(sourceDir, 'SETUP.md')
-  if (await isFile(setupSource)) {
-    updates.push({ target: SETUP_TARGET, content: await readFile(setupSource), source: setupSource })
-  } else {
-    const fetched = await fetchTagPage(tag, 'SETUP.md')
-    updates.push({ target: SETUP_TARGET, content: Buffer.from(fetched.text, 'utf8'), source: fetched.source })
-  }
-
-  await mkdir(referencesDir, { recursive: true })
-  const expected = new Set()
-  for (const update of updates) {
-    const targetPath = join(referencesDir, update.target)
-    await mkdir(dirname(targetPath), { recursive: true })
-    await writeFile(targetPath, update.content)
-    expected.add(targetPath)
-    console.log(`обновлено: ${relative(packageRoot, targetPath)} ← ${update.source}`)
-  }
-
+  // Сначала читаем весь источник. Устаревшие пути удаляем до записи, чтобы
+  // старое имя setup.md сменилось на SETUP.md и на регистронезависимой ФС.
+  const updates = hasShare ? await readReferences(shareDir) : await readTagReferences(tag)
   const versionPath = join(referencesDir, 'version.json')
-  await writeFile(versionPath, JSON.stringify({ lipi: lipiVersion, min: minLipi }, null, 2) + '\n')
-  expected.add(versionPath)
-  console.log(`обновлено: ${relative(packageRoot, versionPath)} ← lipi ${lipiVersion}`)
-
+  const expected = new Set([versionPath, ...updates.map(({ path }) => join(referencesDir, path))])
   await pruneDirectory(referencesDir, expected)
+
+  for (const { path, content } of updates) {
+    const targetPath = join(referencesDir, path)
+    await mkdir(dirname(targetPath), { recursive: true })
+    await writeFile(targetPath, content)
+    console.log(`обновлено: ${relative(packageRoot, targetPath)} ← ${source}/${path}`)
+  }
+
+  await writeFile(versionPath, JSON.stringify({ lipi: lipiVersion, min: minLipi }, null, 2) + '\n')
+  console.log(`обновлено: ${relative(packageRoot, versionPath)} ← lipi ${lipiVersion}`)
 
   console.log(
     `пакет ${packageVersion} совместим с lipi >= ${minLipi} (текущий lipi ${lipiVersion}); ` +
-    `справочников обновлено: ${updates.length}, редакций: ${editions.length}.`,
+    `справочников обновлено: ${updates.length}.`,
   )
-}
-
-/** Запуск с обязательной очисткой временной копии тега. */
-async function run() {
-  try {
-    await main()
-  } finally {
-    await cleanupTagCheckout()
-  }
 }
 
 /**
@@ -536,7 +433,7 @@ function isEntryPoint() {
 }
 
 if (isEntryPoint()) {
-  run().catch((error) => {
+  main().catch((error) => {
     console.error(error.message)
     process.exit(1)
   })

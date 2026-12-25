@@ -3,6 +3,7 @@
  * command for the project, as human-readable text.
  * @module @lipisutra/dsh-lipi/tools/map
  */
+import { qualify } from '../addresses.js'
 import { resolveProject } from '../project.js'
 import { runCheck } from '../runner.js'
 
@@ -16,6 +17,7 @@ const MAP_DESCRIPTION = [
   '«цель — заголовок [вид, статус]: код N (по слоям), тесты M» — и примечание.',
   'Ответ команды: schema 1, layers (слои кода), note и rows; у строки поля target,',
   'title, kind, code (число мест в коде по слоям), tests и status, когда он есть.',
+  'При подключениях учитывай repo, incomplete, reproducible и checks.repos. Счётчики охватывают только доступные источники.',
   'Нужны установленный lipi (`pipx install git+https://github.com/lipisutra/lipi`)',
   'и проект с lipi.json.',
 ].join(' ')
@@ -135,12 +137,12 @@ export function parseMapResult(stdout, exitCode, options = {}) {
   const layers = parsed.layers.filter((layer) => typeof layer === 'string' && layer !== '')
   const rows = parsed.rows.filter(isPlainObject).map(normalizeRow)
   return {
-    schema: parsed.schema,
+    ...parsed,
     exitCode,
     layers,
     rows,
     note: typeof parsed.note === 'string' ? parsed.note : '',
-    text: renderText(layers, rows, typeof parsed.note === 'string' ? parsed.note : ''),
+    text: renderText(layers, rows, parsed),
   }
 }
 
@@ -172,14 +174,31 @@ function normalizeRow(row) {
  * Render the human-readable map text.
  * @param {string[]} layers Layer names in output order.
  * @param {object[]} rows Normalized rows.
- * @param {string} note Command note.
+ * @param {object} map Command notes, repository scope and signals.
  * @returns {string} Text for the model.
  */
-function renderText(layers, rows, note) {
+function renderText(layers, rows, map) {
   const layerText = layers.length === 0 ? 'нет слоёв' : layers.join(', ')
   const lines = [`карта покрытия: слои — ${layerText}; строк — ${rows.length}`]
+  if (map.incomplete === true) lines.push('неполно: часть репозиториев недоступна')
+  if (Array.isArray(map.checks?.repos)) {
+    const sources = map.checks.repos.filter(isPlainObject).map((source) => {
+      const head = typeof source.head === 'string' ? ' ' + source.head.slice(0, 7) : ''
+      return `${source.repo ?? 'local'} ${source.state}${head}${source.dirty ? ' dirty' : ''}`
+    })
+    if (sources.length) lines.push(sources.join(' · '))
+  }
+  if (typeof map.reproducible === 'boolean') lines.push(`reproducible: ${map.reproducible}`)
+  if (Array.isArray(map.notes)) {
+    for (const note of map.notes) if (typeof note?.text === 'string') lines.push(note.text)
+  }
+  if (Array.isArray(map.signals)) {
+    for (const signal of map.signals) {
+      if (typeof signal?.message === 'string') lines.push(`[${signal.level} ${signal.code}] ${signal.message}`)
+    }
+  }
   for (const row of rows) lines.push(rowLine(row))
-  if (note !== '') lines.push(note)
+  if (typeof map.note === 'string' && map.note !== '') lines.push(map.note)
   return lines.join('\n')
 }
 
@@ -189,12 +208,17 @@ function renderText(layers, rows, note) {
  * @returns {string} Row line.
  */
 function rowLine(row) {
-  let head = row.title === '' ? row.target : `${row.target} — ${row.title}`
+  const target = qualify(row.repo, row.target)
+  let head = row.title === '' ? target : `${target} — ${row.title}`
   const attributes = [row.kind, row.status].filter((value) => value !== '')
   if (attributes.length > 0) head += ` [${attributes.join(', ')}]`
   const counts = codeCounts(row.code)
   const layers = counts.layers.length === 0 ? '' : ` (${counts.layers.join(', ')})`
-  return `${head}: код ${counts.total}${layers}, тесты ${row.tests}`
+  const tests = Array.isArray(row.test_counts)
+    ? row.test_counts.filter((entry) => entry?.count > 0).map(({ repo, count }) => `${repo ?? 'local'} ${count}`)
+    : []
+  const breakdown = tests.length ? ` (${tests.join(', ')})` : ''
+  return `${head}: код ${counts.total}${layers}, тесты ${row.tests}${breakdown}`
 }
 
 /**

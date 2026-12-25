@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { readdir, readFile, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
-import { parseSemver } from '../src/semver.js'
-import { findLipi, findPython, listEditions, queryDataDir } from '../scripts/vendor.mjs'
+import { gte, parseSemver } from '../src/semver.js'
+import { findLipi, findPython, listEditions, queryDataDir, queryInstalledVersion } from '../scripts/vendor.mjs'
 
 const packageRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const referencesDir = join(packageRoot, 'skills', 'lipi', 'references')
@@ -23,17 +23,11 @@ async function isDirectory(path) {
   }
 }
 
-/**
- * Проверить, что путь существует и является файлом.
- * @param {string} path Проверяемый путь.
- * @returns {Promise<boolean>} Файл существует.
- */
-async function isFile(path) {
-  try {
-    return (await stat(path)).isFile()
-  } catch {
-    return false
-  }
+// Keep the exact spelling on case-insensitive filesystems too.
+async function filesUnder(dir) {
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true })
+  return entries.filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name))).sort()
 }
 
 test('version.json — снимок установленного lipi с семвером', async () => {
@@ -52,26 +46,45 @@ test('version.json — снимок установленного lipi с сем�
   )
   assert.equal(typeof snapshot.min, 'string', 'в version.json нет строки min')
   assert.notEqual(parseSemver(snapshot.min), null, `version.json: min «${snapshot.min}» — не семвер`)
+  const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'))
+  assert.equal(snapshot.min, manifest.lipi.min)
+  assert.ok(gte(snapshot.lipi, snapshot.min))
 })
 
-test('справочники разложены по языковым редакциям', async () => {
-  const entries = await readdir(referencesDir, { withFileTypes: true })
-  const topLevel = entries.filter((entry) => entry.isFile()).map((entry) => entry.name).sort()
-  assert.deepEqual(
-    topLevel,
-    ['setup.md', 'version.json'],
-    'в корне skills/lipi/references только setup.md и version.json — запустите node scripts/vendor.mjs',
-  )
-  const editions = entries.filter((entry) => entry.isDirectory())
-  assert.notEqual(editions.length, 0, 'в skills/lipi/references нет ни одной языковой редакции')
-  for (const edition of editions) {
-    assert.match(edition.name, /^[A-Za-z][A-Za-z0-9_-]*$/, `каталог «${edition.name}» — не код языка`)
-    const files = await readdir(join(referencesDir, edition.name))
-    assert.notEqual(
-      files.filter((file) => file.endsWith('.md')).length,
-      0,
-      `в редакции «${edition.name}» нет Markdown-страниц`,
-    )
+test('справочники сохраняют пути пакета и все адреса из SKILL.md', async () => {
+  const files = new Set(await filesUnder(referencesDir))
+  const editions = await listEditions(join(referencesDir, 'docs'))
+  for (const language of ['en', 'ru']) {
+    const edition = editions.find((item) => item.language === language)
+    assert.ok(edition?.files.includes('slice-covers.md'), language)
+  }
+  const skill = await readFile(join(referencesDir, '..', 'SKILL.md'), 'utf8')
+  const paths = [...skill.matchAll(/`references\/([^`]+)`/g)].map((match) => join(match[1]))
+  for (const name of ['SETUP.md', 'docs/en/slice-covers.md', 'docs/ru/slice-covers.md']) {
+    assert.ok(paths.includes(join(name)), name)
+  }
+  for (const path of paths) assert.ok(files.has(path), path)
+})
+
+test('в справочниках разрешаются локальные ссылки, якоря и изображения', async () => {
+  const files = new Set(await filesUnder(referencesDir))
+  const pages = new Map()
+  for (const file of files) {
+    if (!file.endsWith('.md')) continue
+    const text = await readFile(join(referencesDir, file), 'utf8')
+    // Ignore fenced examples, inline code and HTML comments in these pages.
+    pages.set(file, text.replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*$|<!--[^]*?-->|`[^`\n]*`/gm, ''))
+  }
+  const links = /\]\(([^\s)]+)|<(?:a|img)\b[^>]*?\b(?:href|src)=["']([^"']+)["']/gi
+  for (const [file, text] of pages) {
+    for (const [, md, html] of text.matchAll(links)) {
+      const address = md ?? html
+      if (/^(?:[a-z]+:|\/\/)/i.test(address)) continue
+      const [path, anchor] = address.split('#')
+      const target = path ? join(dirname(file), decodeURIComponent(path)) : file
+      assert.ok(files.has(target), file + ' → ' + address)
+      if (anchor) assert.ok(pages.get(target)?.includes('id="' + anchor + '"'), file + ' → ' + address)
+    }
   }
 })
 
@@ -82,6 +95,13 @@ test('копии справочников совпадают с установл
     return
   }
 
+  const { lipi } = JSON.parse(await readFile(join(referencesDir, 'version.json'), 'utf8'))
+  const installed = queryInstalledVersion(bin)
+  assert.ok(installed.version, installed.detail)
+  if (installed.version !== lipi) {
+    t.skip(`снимок lipi ${lipi}, установлена другая версия ${installed.version}`)
+    return
+  }
   const pythonResult = findPython(bin)
   if (pythonResult.python === null) {
     t.skip(`не удалось определить Python по shebang «${bin}» (${pythonResult.detail}) — сверка с пакетом пропущена`)
@@ -100,34 +120,11 @@ test('копии справочников совпадают с установл
     return
   }
 
-  const editions = await listEditions(join(shareDir, 'docs'))
-  assert.notEqual(
-    editions.length,
-    0,
-    `установленный lipi «${bin}» не поставляет языковых редакций в ${join(shareDir, 'docs')}`,
-  )
-  for (const edition of editions) {
-    for (const file of edition.files) {
-      const installed = await readFile(join(shareDir, 'docs', edition.language, file))
-      const copied = await readFile(join(referencesDir, edition.language, file))
-      assert.equal(
-        copied.equals(installed),
-        true,
-        `${join('skills', 'lipi', 'references', edition.language, file)} расходится с ` +
-        `${join(shareDir, 'docs', edition.language, file)} — запустите node scripts/vendor.mjs`,
-      )
-    }
+  const files = await filesUnder(shareDir)
+  assert.deepEqual(await filesUnder(referencesDir), [...files, 'version.json'].sort())
+  for (const file of files) {
+    const installedFile = await readFile(join(shareDir, file))
+    const copy = await readFile(join(referencesDir, file))
+    assert.ok(copy.equals(installedFile), file + ' расходится с пакетом — запустите node scripts/vendor.mjs')
   }
-
-  const setupInstalled = join(shareDir, 'SETUP.md')
-  if (!(await isFile(setupInstalled))) {
-    assert.fail(`установленный lipi «${bin}» не поставляет ${setupInstalled}`)
-  }
-  const copiedSetup = await readFile(join(referencesDir, 'setup.md'))
-  assert.equal(
-    copiedSetup.equals(await readFile(setupInstalled)),
-    true,
-    `${join('skills', 'lipi', 'references', 'setup.md')} расходится с ${setupInstalled} ` +
-    '— запустите node scripts/vendor.mjs',
-  )
 })

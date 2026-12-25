@@ -1,6 +1,6 @@
 {
   "name": "@lipisutra/dsh-lipi",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Native DeepSeek Harness bundle for lipi-managed projects: lipi_check, lipi_new, lipi_graph, lipi_slice and lipi_map tools plus the embedded lipi skill.",
   "license": "MIT",
   "author": "Stan",

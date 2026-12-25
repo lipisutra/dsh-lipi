@@ -27,7 +27,7 @@ project: a project counts as deployed when its root holds `lipi.json`.
 | Dock widget | A compact icon with a state indicator (green — clean, yellow — warnings, red — errors) and a dropdown: a summary, `quick`/`staged`/`audit` runs, a slice by target (`lipi slice`), the coverage map (`lipi map`), `lipi init` in a folder without the scaffold, `lipi doctor`, a language switch, and the list of findings |
 | Language | The language of the interface and cards is the lipi language: currently `en` and `ru`, and other languages come from the translation catalog of the installed package without bundle changes. The skill references exist for every documentation edition |
 | Skill | `skills/lipi/SKILL.md` — when to check, how to deploy, how to start a task with a slice |
-| Skill references | `skills/lipi/references/<language>/*` — copies of every lipi documentation edition; `setup.md` — the deployment guide; `version.json` — the lipi version and the minimum |
+| Skill references | `skills/lipi/references/` mirrors `share/lipi`, including `SETUP.md` and `docs/<language>/`. `version.json` records the version and the minimum. |
 | Text sync | `scripts/vendor.mjs` — checks compatibility with lipi and refreshes copies of all editions |
 
 ## Getting started <a id="start"></a>
@@ -80,6 +80,23 @@ flags. The same options work in the host command:
 
 With Lipi 1.5.1, slices show discussion outcomes and quotes from linked records with their file and line. Use `--only evidence` to focus on these quotes.
 
+## Connected repositories <a id="repos"></a>
+
+Slices distinguish local and external addresses such as `ADR-001` and
+`core::ADR-001`. External code and test paths also carry a repository
+prefix. Cards show them as text to avoid opening a local file with the same name.
+
+With Lipi 1.6.0 or later, decisions and signals show the source lines of
+their `covers` path. For example, `docs/api.md:9 → core::docs/api.md#request, line 5`
+means line 9 of the local document points to a section in the connected
+repository. Line 5 there points to the decision. Refinements identify the
+original decision.
+
+The map distinguishes targets by repository and breaks down test counts
+by source. An unavailable repository makes the map incomplete even with
+`T4: off`. A dirty tree alone makes the result hard to reproduce
+(`reproducible: false`) but does not remove its data.
+
 ## Configuration <a id="config"></a>
 
 Bundle configuration keys and their defaults:
@@ -101,13 +118,11 @@ The bundle version is independent of the lipi version. The package declares the
 minimum compatible version in `package.json` (`"lipi": {"min": "1.4.3"}`), and a
 project check compares it with the version of the installed lipi from the JSON
 output of `lipi check`: when it is older than the minimum, the result carries a
-hint to upgrade lipi. The skill references are copies of the installed lipi
-texts: documentation editions from `share/lipi/docs/<language>/*` (as many
-directories as there are, so many copies appear — the language list is not
-hardcoded) and `share/lipi/SETUP.md`. When the installed package does not ship
-`share/lipi` (an editable install), they are taken from the release tag
-`v<first digit of the version>` of `lipisutra/lipi`. In the repository, the
-copies are refreshed by
+hint to upgrade lipi. The skill includes the documentation shipped with Lipi
+1.6.3, including all language editions, contributor guides and images.
+Relative paths match the installed package. For editable installations
+without `share/lipi`, the source is the exact `vX.Y.Z` tag of `lipisutra/lipi`
+matching `lipi --version`. Refresh the copies in the bundle repository with
 
 ```bash
 node scripts/vendor.mjs
@@ -118,9 +133,9 @@ Python from its shebang, and takes the data directory through `sysconfig`; it
 reads the version from `lipi --version` and exits with code 1 without copying
 anything when `lipi < lipi.min`. On success it refreshes the copies and
 `skills/lipi/references/version.json` (`{"lipi": "<version>", "min": "1.4.3"}`)
-and removes stale files of the previous layout. A bundle test compares the
-copies with the files of the installed package and is skipped when `share/lipi`
-is unavailable.
+and removes stale files of the previous layout. Tests check local links,
+anchors and images offline. When the installed package matches the recorded
+version and includes `share/lipi`, tests also compare every file byte for byte.
 
 ## Caveat <a id="caveat"></a>
 

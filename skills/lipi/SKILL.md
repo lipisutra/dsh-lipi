@@ -9,8 +9,8 @@ whenToUse: В проекте есть lipi.json или правила lipi в AG
 lipi — инструмент ведения документации проекта: раскладывает правила исполнителя,
 описание и рабочие материалы, а установленная команда `lipi` проверяет ссылки,
 размеры, шапки документов, актуальность указателя и связи описания с кодом.
-Описание может быть на нескольких языках: редакции `docs/en/*` и `docs/ru/*`
-обязательны, и у каждой свой `README.md`.
+У проекта может быть несколько редакций описания. Смотри `languages`
+в `lipi.json`, у каждой редакции свой `README.md`.
 
 ## Когда применять
 
@@ -46,7 +46,7 @@ lipi init --dry-run              # только показать план, бе�
 проекта и место рабочих материалов, посмотреть `lipi init --dry-run`,
 применить, запустить `lipi check`, заполнить `docs/README.md`, сообщить
 пользователю. Коммит — только по просьбе. Полная инструкция —
-`references/setup.md`.
+`references/SETUP.md`.
 
 ## Рабочий цикл
 
@@ -60,10 +60,16 @@ lipi init --dry-run              # только показать план, бе�
 - Для читателей договора используй `role: "consumes"`, для писателей —
   `role: "produces"`. Срез также оставляет места без роли или с ошибкой роли.
   Поиск `search` не сочетается с целью, фильтрами и источником изменений.
+- Различай местное `ADR-001` и внешнее `core::ADR-001`. В Lipi 1.6+
+  срез показывает путь `covers` к решению по номеру, якорю решения или
+  через один раздел описания. Для последнего нужны `docs` и `decisions`
+  в `read`. Сверь строки пути и действующие уточнения.
 - Карта покрытия — `lipi map`: где цели описания связаны с кодом и тестами;
   ноль означает «связей не найдено», а не «нет реализации». Граф связей и
   цепочки устаревания — `lipi check --structure` (в DSH — `lipi_graph`).
-- Перед коммитом: `lipi check` (`--staged` — по индексу Git, `--diff A...B` —
+  Связь `covers` сама по себе не добавляет строк на карту. При `incomplete`
+  сообщи, какие репозитории недоступны, даже если T4 выключен.
+- Перед коммитом: `lipi check` (`--staged` добавляет проверку дрейфа по индексу, `--diff A...B` —
   по диапазону, `--format json` — для инструментов). В DSH — инструмент
   `lipi_check` с режимами `quick`, `staged`, `audit`.
 - Перед сложной или ответственной задачей и перед выпуском: `lipi audit`.
@@ -96,8 +102,8 @@ lipi init --dry-run              # только показать план, бе�
 используется английский. Отдельно языковые редакции описания задаёт ключ
 `languages` в `lipi.json`: `default` — редакция по умолчанию (каталог `docs`),
 `editions` — каталоги редакций, `required` — языки, где страница обязательна.
-Сейчас обязательны `en` и `ru`, но список языков не зашит: справочники скилла
-собраны по каталогам `docs/<код>/` установленного lipi.
+В самом бандле обязательны `en` и `ru`. Справочники скилла собраны по всем
+каталогам редакций установленного lipi.
 
 ## Если правило мешает
 
@@ -116,28 +122,29 @@ lipi new iss "Что мешает и в какой ситуации" friction li
 
 Все справочники — копии документации установленного lipi и лежат рядом со
 скиллом в `skills/lipi/references/`. Общая инструкция по развёртыванию —
-`references/setup.md` (корневой `SETUP.md` lipi, один для обеих редакций).
+`references/SETUP.md` (корневой `SETUP.md` lipi, один для обеих редакций).
 
 | Страница | Русская редакция | English edition |
 | --- | --- | --- |
-| Оглавление редакции | `references/ru/README.md` | `references/en/README.md` |
-| Команды | `references/ru/commands.md` | `references/en/commands.md` |
-| Проверки и режимы | `references/ru/checking.md` | `references/en/checking.md` |
-| Правила и их причины | `references/ru/rules.md` | `references/en/rules.md` |
-| Настройки `lipi.json` | `references/ru/settings.md` | `references/en/settings.md` |
-| Коды проверок | `references/ru/codes.md` | `references/en/codes.md` |
-| Рабочие материалы и указатели | `references/ru/workflow.md` | `references/en/workflow.md` |
-| Первая задача | `references/ru/first-task.md` | `references/en/first-task.md` |
-| Поиск по тексту | `references/ru/slice-search.md` | `references/en/slice-search.md` |
-| Файлы источников | `references/ru/source-files.md` | `references/en/source-files.md` |
-| Срез перед задачей | `references/ru/slice.md` | `references/en/slice.md` |
-| Срез по изменениям | `references/ru/slice-diff.md` | `references/en/slice-diff.md` |
-| Формат ответа среза | `references/ru/slice-output.md` | `references/en/slice-output.md` |
-| Примеры среза | `references/ru/slice-examples.md` | `references/en/slice-examples.md` |
-| Карта покрытия | `references/ru/map.md` | `references/en/map.md` |
-| Перенос страниц | `references/ru/move.md` | `references/en/move.md` |
-| Просмотр A4 | `references/ru/review.md` | `references/en/review.md` |
-| Примеры просмотра A4 | `references/ru/review-examples.md` | `references/en/review-examples.md` |
+| Оглавление редакции | `references/docs/ru/README.md` | `references/docs/en/README.md` |
+| Команды | `references/docs/ru/commands.md` | `references/docs/en/commands.md` |
+| Проверки и режимы | `references/docs/ru/checking.md` | `references/docs/en/checking.md` |
+| Правила и их причины | `references/docs/ru/rules.md` | `references/docs/en/rules.md` |
+| Настройки `lipi.json` | `references/docs/ru/settings.md` | `references/docs/en/settings.md` |
+| Коды проверок | `references/docs/ru/codes.md` | `references/docs/en/codes.md` |
+| Рабочие материалы и указатели | `references/docs/ru/workflow.md` | `references/docs/en/workflow.md` |
+| Первая задача | `references/docs/ru/first-task.md` | `references/docs/en/first-task.md` |
+| Поиск по тексту | `references/docs/ru/slice-search.md` | `references/docs/en/slice-search.md` |
+| Файлы источников | `references/docs/ru/source-files.md` | `references/docs/en/source-files.md` |
+| Срез перед задачей | `references/docs/ru/slice.md` | `references/docs/en/slice.md` |
+| Решения по `covers` | `references/docs/ru/slice-covers.md` | `references/docs/en/slice-covers.md` |
+| Срез по изменениям | `references/docs/ru/slice-diff.md` | `references/docs/en/slice-diff.md` |
+| Формат ответа среза | `references/docs/ru/slice-output.md` | `references/docs/en/slice-output.md` |
+| Примеры среза | `references/docs/ru/slice-examples.md` | `references/docs/en/slice-examples.md` |
+| Карта покрытия | `references/docs/ru/map.md` | `references/docs/en/map.md` |
+| Перенос страниц | `references/docs/ru/move.md` | `references/docs/en/move.md` |
+| Просмотр A4 | `references/docs/ru/review.md` | `references/docs/en/review.md` |
+| Примеры просмотра A4 | `references/docs/ru/review-examples.md` | `references/docs/en/review-examples.md` |
 
 `references/version.json` — снимок: версия установленного lipi и минимальная
 совместимая версия. Копии обновляет `node scripts/vendor.mjs` из корня пакета

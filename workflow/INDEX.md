@@ -13,7 +13,7 @@ No work items.
 
 ## All documents
 
-Total documents: 0.
+Total documents: 3.
 
 - [Plans](index/plans.md): 0
 - [Issues](index/issues.md): 0
@@ -23,4 +23,4 @@ Total documents: 0.
 
 ## Closed work items
 
-- [2026](index/done/2026.md): 0
+- [2026](index/done/2026.md): 3

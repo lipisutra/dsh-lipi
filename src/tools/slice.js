@@ -4,6 +4,7 @@
  * @module @lipisutra/dsh-lipi/tools/slice
  */
 import { resolveProject } from '../project.js'
+import { qualify } from '../addresses.js'
 import { runCheck } from '../runner.js'
 
 /** Largest amount of raw lipi output kept for the model. */
@@ -53,8 +54,8 @@ const SLICE_DESCRIPTION = [
   'и возвращает человекочитаемый разбор: строку цели (вид, способ находки, статус, слой),',
   'сводку и блоки в порядке вывода — сигналы (устаревание, метки @trace/covers, открытая работа),',
   '«Соблюдать», выдержку из цели, понятия, точки входа, места в коде, тесты, цели работы и',
-  'контекст; сколько элементов скрыто и какими флагами их показать, признак неполноты и',
-  'примечания. Вместо цели можно задать источник изменений: diff — срез по изменениям кода',
+  'контекст. У внешних адресов есть префикс репозитория. Lipi 1.6+ показывает путь covers к решению.',
+  'Срез сообщает о скрытых элементах и неполноте. Вместо цели можно задать источник изменений: diff — срез по изменениям кода',
   'относительно базы Git (цель тогда не нужна), staged — по подготовленным к коммиту изменениям;',
   'выдаются связанные понятия, принятые решения и правила, другие места и тесты изменённого',
   'кода, а в сводке — сколько изменённых мест осталось без меток. Флаги: full — выдержка целиком;',
@@ -279,9 +280,7 @@ function searchSuccess(parsed, exitCode) {
   if (parsed.candidates.length > 0) {
     lines.push('', 'Контекст')
     for (const candidate of parsed.candidates.filter(isPlainObject)) {
-      const target = candidate.repo && !candidate.target?.startsWith(`${candidate.repo}::`)
-        ? `${candidate.repo}::${candidate.target}` : candidate.target
-      lines.push(`  ${target ?? ''} — ${candidate.title ?? ''}`)
+      lines.push(`  ${qualify(candidate.repo, candidate.target)} — ${candidate.title ?? ''}`)
       if (typeof candidate.file === 'string') lines.push(`  ${candidate.file}:${candidate.line ?? 1}`)
       if (typeof candidate.excerpt === 'string') lines.push(`  ${candidate.excerpt}`)
     }
@@ -381,7 +380,7 @@ function renderText(result) {
     if (block.omitted > 0) lines.push('  ' + omittedLine(block, result.target))
   }
   for (const section of result.checks?.diff?.sections ?? []) {
-    lines.push('', `Изменённый раздел: ${section.target}`)
+    lines.push('', `Изменённый раздел: ${qualify(section.repo, section.target)}`)
     for (const side of ['before', 'after']) {
       lines.push(`  ${side}:`, ...String(section[side] ?? '(отсутствует)').split('\n').map((line) => '  ' + line))
     }
@@ -399,14 +398,14 @@ function renderText(result) {
  * @returns {string} Target line.
  */
 function targetLine(target) {
-  const name = typeof target.target === 'string' && target.target !== '' ? target.target : '(цель)'
+  const name = qualify(target.repo, target.target) || '(цель)'
   const title = typeof target.title === 'string' && target.title !== '' ? target.title : ''
   const parts = []
   if (typeof target.kind === 'string' && target.kind !== '') parts.push(target.kind)
   if (typeof target.found === 'string' && target.found !== '') {
     parts.push(target.found === 'exact' ? 'exact' : `найдено: ${target.found}`)
   }
-  if (typeof target.layer === 'string' && target.layer !== '') parts.push(`слой: ${target.layer}`)
+  if (target.layer) parts.push(`слой: ${qualify(target.repo, target.layer)}`)
   if (typeof target.status === 'string' && target.status !== '') parts.push(target.status)
   let line = title === '' ? name : `${name} — ${title}`
   if (parts.length > 0) line += ` [${parts.join(', ')}]`
@@ -427,7 +426,9 @@ function summaryLine(summary) {
     if (key === 'code') {
       const layers = summary.layers
       if (typeof layers === 'number' && Number.isFinite(layers) && layers > 0) {
-        part += ` (${countText(layers, 'слой', 'слоя', 'слоёв')})`
+        const repos = Number.isInteger(summary.repos)
+          ? ', ' + countText(summary.repos, 'репозиторий', 'репозитория', 'репозиториев') : ''
+        part += ` (${countText(layers, 'слой', 'слоя', 'слоёв')}${repos})`
       }
     }
     parts.push(part)
@@ -462,13 +463,30 @@ function countText(number, one, few, many) {
  */
 function itemLine(kind, item) {
   if (kind === 'evidence' && typeof item.quote === 'string') {
-    const source = [item.target, item.status, item.path && (item.path + ':' + item.line)].filter(Boolean)
+    const source = [qualify(item.repo, item.target), item.status,
+      item.path && (qualify(item.repo, item.path) + ':' + item.line)].filter(Boolean)
     return source.join(' · ') + ' — ' + item.quote.replace(/\s+/g, ' ').trim()
   }
-  if (kind === 'signals') return signalLine(item)
+  if (kind === 'signals') return signalLine(item) + coversText(item)
+  if (kind === 'obey') return documentLine(kind, item) + coversText(item)
   if (kind === 'entry' || kind === 'code' || kind === 'tests') return placeLine(kind, item)
-  if (kind === 'obey' || kind === 'concepts' || kind === 'targets' || kind === 'context') return documentLine(kind, item)
+  if (kind === 'concepts' || kind === 'targets' || kind === 'context') return documentLine(kind, item)
   return genericLine(item)
+}
+
+/** Lipi supplies one selected path. Each step's source and destination have separate owners. */
+function coversText(item) {
+  if (!Array.isArray(item.covers) || !item.covers.length) return ''
+  const [first, second] = item.covers
+  if (!first?.path || !first.target || !Number.isInteger(first.line)) return ''
+  const source = qualify(first.repo, first.path)
+  const target = qualify(first.target_repo, first.target)
+  let text = ` (covers ${source}:${first.line} → ${target}`
+  if (Number.isInteger(second?.line)) text += `, строка ${second.line}`
+  if (item.covers_decision) {
+    text += `, через уточнения ${qualify((second ?? first).target_repo, item.covers_decision)}`
+  }
+  return text + ')'
 }
 
 /**
@@ -477,12 +495,15 @@ function itemLine(kind, item) {
  * @returns {string} Signal line.
  */
 function signalLine(item) {
-  const message = typeof item.message === 'string' ? item.message : ''
+  let message = typeof item.message === 'string' ? item.message : ''
+  const target = qualify(item.target_repo, item.target)
+  if (item.target_repo && target && item.code !== 'T4' && !message.includes(target)) {
+    message = `${target} — ${message}`
+  }
   const code = typeof item.code === 'string' && item.code !== '' ? item.code : ''
-  if (code === '') return '· ' + message
-  let line = `! ${code}  `
+  let line = code === '' ? '· ' : `! ${code}  `
   if (typeof item.path === 'string' && item.path !== '') {
-    line += item.path
+    line += qualify(item.repo, item.path)
     if (Number.isInteger(item.line) && item.line > 0) line += `:${item.line}`
     line += ' — '
   }
@@ -496,12 +517,12 @@ function signalLine(item) {
  * @returns {string} Place line.
  */
 function placeLine(kind, item) {
-  const path = typeof item.path === 'string' ? item.path : ''
+  const path = qualify(item.repo, item.path)
   const line = Number.isInteger(item.line) && item.line > 0 ? `:${item.line}` : ''
   const symbol = typeof item.symbol === 'string' ? item.symbol : ''
   let text = `${path}${line}  ${symbol}`
   if (kind !== 'tests') {
-    const layer = typeof item.layer === 'string' ? item.layer : ''
+    const layer = qualify(item.repo, item.layer)
     if (layer !== '') text += `  [${layer}]`
   }
   if (Array.isArray(item.target_roles)) text += '  roles: ' + JSON.stringify(item.target_roles)
@@ -518,10 +539,11 @@ function placeLine(kind, item) {
  * @returns {string} Document line.
  */
 function documentLine(kind, item) {
-  let text = typeof item.target === 'string' ? item.target : ''
+  let text = qualify(item.repo, item.target)
   if (kind === 'obey' && typeof item.status === 'string' && item.status !== '') text += ' ' + item.status
   if (typeof item.title === 'string' && item.title !== '') text += ` — ${item.title}`
   if (kind === 'obey' && typeof item.relation === 'string' && item.relation !== '') text += ` (${item.relation})`
+  if (kind === 'obey' && Array.isArray(item.via) && item.via.length) text += ' через ' + item.via.join(', ')
   if (kind === 'concepts' || kind === 'targets') {
     if (Number.isInteger(item.code_count) && item.code_count >= 0) {
       text += ` (${countText(item.code_count, 'место в коде', 'места в коде', 'мест в коде')})`

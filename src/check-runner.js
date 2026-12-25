@@ -12,6 +12,7 @@ import { accessSync, closeSync, constants, existsSync, openSync, readSync, statS
 import { basename, delimiter, join, resolve } from 'node:path'
 
 import { ProjectNotDeployedError, resolveProject } from './project.js'
+import { qualify } from './addresses.js'
 import { lipiCommand, runCheck, runInstalled } from './runner.js'
 import { parseCheckResult } from './tools/check.js'
 import { mapArguments, parseMapResult } from './tools/map.js'
@@ -645,7 +646,7 @@ function normalizeCandidates(candidates) {
   return candidates
     .filter((candidate) => isPlainObject(candidate))
     .map((candidate) => ({
-      target: typeof candidate.target === 'string' ? candidate.target : '',
+      target: qualify(candidate.repo, candidate.target),
       title: typeof candidate.title === 'string' ? candidate.title : '',
     }))
     .filter((candidate) => candidate.target !== '')

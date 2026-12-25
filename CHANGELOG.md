@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 — 2026-12-25
+
+- Distinguish local and connected repositories in slices. Show the source
+  lines of `covers` paths for decisions, refinements and signals when Lipi
+  1.6.0 or newer supplies them.
+- Keep repository scope, reproducibility, warnings and per-repository
+  test counts in coverage maps. Unavailable sources remain visible even
+  when T4 is off.
+- Refresh the skill references and project rules from Lipi 1.6.3. Preserve
+  the installed directory structure so local links and images resolve.
+
+Lipi 1.4.3 remains the minimum.
+
 ## 1.2.0 — 2026-12-13
 
 - Allow DSH 0.3.0 from rc.1 and 0.2.2 from rc.3. The previous exact

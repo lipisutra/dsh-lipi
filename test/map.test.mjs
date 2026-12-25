@@ -109,7 +109,36 @@ test('parseMapResult терпим к новым ключам строк', () => 
   }
   const result = parseMapResult(JSON.stringify(future), 0)
   assert.equal(result.error, undefined)
+  assert.deepEqual(result.future_top, future.future_top)
   assert.equal(result.rows[0].future_count, 7)
+})
+
+test('карта сохраняет поля подключений и охват независимо от T4', () => {
+  const map = {
+    ...MAP_JSON,
+    rows: [MAP_JSON.rows[0], { ...MAP_JSON.rows[0], repo: 'core', tests: 3,
+      test_counts: [{ repo: null, count: 1 }, { repo: 'core', count: 2 }] }],
+    checks: { repos: [
+      { repo: null, state: 'ok', head: '123456789', dirty: true },
+      { repo: 'core', state: 'no-git' },
+      { repo: 'missing', state: 'unavailable' },
+    ] },
+    incomplete: true, reproducible: false,
+    notes: [{ code: 'repos-incomplete', text: 'missing is unavailable.' }],
+  }
+  for (const signals of [[], [{ repo: 'missing', level: 'warning', code: 'T4', message: 'missing is unavailable' }]]) {
+    const parsed = parseMapResult(JSON.stringify({ ...map, signals }), 0)
+    for (const [key, value] of Object.entries({ ...map, signals })) assert.deepEqual(parsed[key], value)
+    assert.match(parsed.text, /^ADR-001 —/m)
+    assert.match(parsed.text, /^core::ADR-001 —.*тесты 3 \(local 1, core 2\)/m)
+    assert.match(parsed.text, /неполно:/)
+    assert.match(parsed.text, /local ok 1234567 dirty · core no-git · missing unavailable/)
+    assert.match(parsed.text, /missing is unavailable\./)
+    assert.equal(parsed.text.includes('T4'), signals.length > 0)
+  }
+  const dirty = parseMapResult(JSON.stringify({ ...MAP_JSON, reproducible: false, incomplete: false }), 0)
+  assert.match(dirty.text, /reproducible: false/)
+  assert.doesNotMatch(dirty.text, /неполно:/)
 })
 
 test('parseMapResult сообщает о неверных аргументах или настройках', () => {

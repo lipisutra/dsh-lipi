@@ -28,7 +28,8 @@ Documentation: [English edition](docs/en/README.md) ·
 ## Requirements
 
 - lipi 1.4.3 or newer: `pipx install git+https://github.com/lipisutra/lipi`
-  (Python 3.9+);
+  (Python 3.9+). Use Lipi 1.6.0 or newer to see how [connected decisions](docs/en/README.md#repos)
+  enter a slice through `covers`.
 - DeepSeek Harness 0.2.2 from rc.3 or 0.3.0 from rc.1 (including the final releases).
 - a project deployed with lipi: `lipi.json` in its root (`lipi init`).
 
